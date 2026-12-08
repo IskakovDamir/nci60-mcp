@@ -1,0 +1,159 @@
+"""Shared pieces of the tools: data access, identifier lookup, cell line facts and the source block."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Literal
+
+import numpy as np
+from mcp.server.mcpserver.exceptions import ToolError
+
+from nci60_mcp._datasets import Dataset, cell_line_index, get_store
+
+GeneDataset = Literal["transcript", "rnaseq", "exome_variants", "copy_number", "methylation", "protein_swath"]
+GENE_DATASETS = ("transcript", "rnaseq", "exome_variants", "copy_number", "methylation", "protein_swath")
+
+CELLMINER_CITATIONS = [
+    "Shankavaram UT, Varma S, Kane D, et al. CellMiner: a relational database and query tool for the NCI-60 cancer "
+    "cell lines. BMC Genomics. 2009;10:277. doi:10.1186/1471-2164-10-277",
+    "Reinhold WC, Sunshine M, Liu H, et al. CellMiner: a web-based suite of genomic and pharmacologic tools to explore "
+    "transcript and drug patterns in the NCI-60 cell line set. Cancer Res. 2012;72(14):3499-3511. "
+    "doi:10.1158/0008-5472.CAN-12-1370",
+]
+TERMS = (
+    "CellMiner states no data licence; its site disclaimer says permission to reproduce may be required. This server "
+    "downloads CellMiner's files on your machine, uses them there and never redistributes them. CellMiner asks users "
+    "to cite the two references in `citations`."
+)
+CAVEAT = (
+    "NCI-60 data describe 60 cancer cell lines grown in culture. A correlation across these lines is an association "
+    "within this panel, often shaped by tissue of origin (for example the leukemia lines), and says nothing by itself "
+    "about cause or about response in patients."
+)
+
+
+def require(*keys: str) -> list[Dataset]:
+    """Return data sets, starting their download in the background if needed."""
+    return get_store().require(list(keys))
+
+
+def source(*datasets: Dataset) -> dict[str, Any]:
+    """Build the ``source`` block for answers computed from ``datasets``."""
+    sets = []
+    for dataset in datasets:
+        meta = dataset.meta
+        entry = {
+            "dataset": dataset.spec.key,
+            "title": dataset.spec.title,
+            "values": dataset.spec.values,
+            "cellminer_version": meta.get("version"),
+            "file_date": meta.get("date"),
+            "url": meta.get("url", dataset.spec.url),
+            "downloaded_at": meta.get("downloaded_at"),
+        }
+        if meta.get("pmid"):
+            entry["platform_reference"] = f"https://pubmed.ncbi.nlm.nih.gov/{meta['pmid']}/"
+        sets.append(entry)
+    return {
+        "publisher": "CellMiner, Genomics and Pharmacology Facility, Developmental Therapeutics Branch, "
+        "Center for Cancer Research, National Cancer Institute",
+        "site": "https://discover.nci.nih.gov/cellminer/",
+        "datasets": sets,
+        "citations": CELLMINER_CITATIONS,
+        "terms": TERMS,
+        "caveat": CAVEAT,
+    }
+
+
+def normalise_nsc(nsc: str | int) -> str:
+    """Accept 609699, '609699' or 'NSC 609699' and return '609699'."""
+    text = re.sub(r"(?i)^\s*nsc[\s#:-]*", "", str(nsc)).strip()
+    if not text.isdigit():
+        raise ToolError(f"{nsc!r} is not an NSC number; use search_compounds to find one by name.")
+    return str(int(text))
+
+
+def find_compound(drugs: Dataset, nsc: str | int) -> int:
+    """Return the row of a compound in the activity data, or explain why it is missing."""
+    wanted = normalise_nsc(nsc)
+    nscs = drugs.column("NSC #")
+    if wanted not in nscs:
+        raise ToolError(
+            f"NSC {wanted} is not among the {len(nscs):,} compounds with activity z-scores in CellMiner "
+            f"{drugs.meta.get('version')} (only compounds whose experiments pass CellMiner's quality control are "
+            "included). Use search_compounds to look it up by name."
+        )
+    return nscs.index(wanted)
+
+
+def find_gene_rows(dataset: Dataset, gene: str, *, all_peptides: bool = False) -> list[int]:
+    """Return the rows for a gene symbol (case does not matter); SWATH keeps the selected peptide unless asked."""
+    names = dataset.column("Gene name")
+    wanted = gene.strip().upper()
+    rows = [i for i, name in enumerate(names) if name and name.upper() == wanted]
+    if not rows:
+        close = sorted({n for n in names if n and n.upper().startswith(wanted[:3])})[:10]
+        raise ToolError(
+            f"{gene!r} is not in {dataset.spec.title} (CellMiner {dataset.meta.get('version')}). "
+            "Gene names are HUGO symbols." + (f" Names that start the same way: {close}." if close else "")
+        )
+    if dataset.spec.key == "protein_swath" and not all_peptides and "Selected?" in dataset.annotation_columns:
+        selected = [i for i in rows if (dataset.column("Selected?")[i] or "").lower() == "yes"]
+        rows = selected or rows
+    return rows
+
+
+def row_label(dataset: Dataset, row: int) -> dict[str, Any]:
+    """Describe one row of a data set (gene symbol, Entrez id, location, peptide identifier)."""
+    annotation = dict(zip(dataset.annotation_columns, dataset.annotations[row], strict=False))
+    keys = {
+        "Gene name": "gene",
+        "Entrez gene id": "entrez_id",
+        "Chromosome": "chromosome",
+        "Cytoband": "cytoband",
+        "Identifier": "peptide",
+        "Selected?": "selected_peptide",
+    }
+    return {new: annotation[old] for old, new in keys.items() if annotation.get(old) is not None}
+
+
+def compound_label(drugs: Dataset, row: int) -> dict[str, Any]:
+    """Describe one compound row."""
+    annotation = dict(zip(drugs.annotation_columns, drugs.annotations[row], strict=False))
+    label = {
+        "nsc": annotation.get("NSC #"),
+        "name": annotation.get("Drug name"),
+        "clinical_status": annotation.get("Clinical status"),
+        "mechanism_of_action": annotation.get("Mechanism of action"),
+    }
+    trailing = dict(zip(drugs.trailing_columns, drugs.trailing[row], strict=False)) if drugs.trailing else {}
+    for column, key in (("Total experiments", "experiments"), ("Total after quality control", "experiments_after_qc")):
+        value = trailing.get(column)
+        if value is not None:
+            label[key] = int(value) if value.isdigit() else value
+    return {k: v for k, v in label.items() if v is not None}
+
+
+def cell_line_facts(names: list[str]) -> list[dict[str, Any] | None]:
+    """Return CellMiner's metadata for each cell line name, matched across spellings."""
+    return cell_line_index(names, get_store().cell_lines().get("lines", []))
+
+
+def per_line(dataset: Dataset, values: np.ndarray) -> list[dict[str, Any]]:
+    """Pair each value with its cell line and tissue of origin."""
+    names = dataset.meta["cell_lines"]
+    facts = cell_line_facts(names)
+    out = []
+    for name, value, fact in zip(names, values, facts, strict=True):
+        entry: dict[str, Any] = {"cell_line": name, "value": None if np.isnan(value) else round(float(value), 4)}
+        if fact and fact.get("tissue_of_origin"):
+            entry["tissue"] = fact["tissue_of_origin"]
+        out.append(entry)
+    return out
+
+
+def dataset_choice(key: str) -> str:
+    """Check a gene data set name."""
+    if key not in GENE_DATASETS:
+        raise ToolError(f"dataset must be one of {list(GENE_DATASETS)}.")
+    return key
