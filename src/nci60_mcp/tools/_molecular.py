@@ -180,8 +180,12 @@ def top_correlates(
     drugs, data = require("drug_activity", dataset_choice(dataset))
     if nsc is not None:
         query_row = find_compound(drugs, nsc)
-        x, candidates, labels = drugs.values[query_row], data.values, "gene"
         keep = np.arange(data.values.shape[0])
+        if "Selected?" in data.annotation_columns:  # SWATH: rank the peptide CellMiner selected for each protein
+            keep = np.array(
+                [i for i, s in enumerate(data.column("Selected?")) if (s or "").lower() == "yes"], dtype=int
+            )
+        x, candidates, labels = drugs.values[query_row], data.values[keep], "gene"
         query = {"compound": compound_label(drugs, query_row), "ranking": f"genes in {dataset}"}
     else:
         gene_row = find_gene_rows(data, gene)[0]

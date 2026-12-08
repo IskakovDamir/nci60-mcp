@@ -156,3 +156,9 @@ async def test_tools_over_mcp(store):
         assert not ok.is_error and ok.structured_content["correlations"][0]["n"] == 59
         bad = await client.call_tool("get_drug_activity", {"nsc": "1"})
         assert bad.is_error and "is not among" in bad.content[0].text
+
+
+def test_top_correlates_ranks_only_selected_swath_peptides(store):
+    result = top_correlates(nsc="900001", dataset="protein_swath", min_lines=30)
+    assert result["features_tested"] == 2
+    assert {r["peptide"] for r in result["results"]} == {"1_PEPTIDEA_2", "3_PEPTIDEC_2"}
