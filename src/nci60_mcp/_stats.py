@@ -21,9 +21,11 @@ def _pearson_rows(x: np.ndarray, rows: np.ndarray) -> tuple[np.ndarray, np.ndarr
         my = ys.sum(axis=1) / n
         dx = np.where(mask, xs - mx[:, None], 0.0)
         dy = np.where(mask, ys - my[:, None], 0.0)
-        r = (dx * dy).sum(axis=1) / np.sqrt((dx * dx).sum(axis=1) * (dy * dy).sum(axis=1))
+        sxx, syy = (dx * dx).sum(axis=1), (dy * dy).sum(axis=1)
+        r = (dx * dy).sum(axis=1) / np.sqrt(sxx * syy)
     r = np.clip(r, -1.0, 1.0)
-    r[n < 3] = np.nan
+    # A constant profile leaves only rounding noise in its sum of squares; its correlation is undefined.
+    r[(n < 3) | (sxx <= 1e-12 * np.maximum(n, 1)) | (syy <= 1e-12 * np.maximum(n, 1))] = np.nan
     return r, n
 
 

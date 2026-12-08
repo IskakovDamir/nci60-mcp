@@ -51,3 +51,9 @@ def test_bh_q_values_match_a_worked_example():
     assert q[1] == pytest.approx(0.04 * 4 / 3)
     assert q[2] == pytest.approx(0.04 * 4 / 3)
     assert q[4] == pytest.approx(0.5)
+
+
+def test_constant_profile_with_rounding_noise_is_undefined():
+    x = np.full(60, 0.1)  # 0.1 is not exact in binary, so the mean leaves tiny residuals
+    r, n = correlate_rows(x, np.vstack([rng.normal(size=60)]))
+    assert np.isnan(r[0]) and n[0] == 60
