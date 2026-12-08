@@ -1,0 +1,114 @@
+import json
+import math
+import os
+import time
+
+import numpy as np
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from nci60_mcp._datasets import DATASETS, DatasetStore, FetchLock, cell_line_index, status_dict
+
+from .synthetic import CELL_LINES, DRUG_A, GENE_A
+
+
+def test_install_parses_every_dataset(store):
+    for key in DATASETS:
+        assert store.is_ready(key), key
+        dataset = store.load(key)
+        assert dataset.values.shape[1] == 60
+        assert dataset.meta["version"] == "9.99"
+        assert dataset.meta["cell_lines"] == CELL_LINES
+
+
+def test_drug_values_and_annotations(store):
+    drug = store.load("drug_activity")
+    assert drug.column("NSC #") == ["900001", "900002", "900003"]
+    assert drug.column("Drug name")[0] == "Testamycin"
+    assert np.allclose(drug.values[0], DRUG_A)
+    assert math.isnan(drug.values[1][3])
+    assert drug.trailing[0] == ["12", "10"]
+    assert drug.column("Mechanism of action")[2] is None
+
+
+def test_exome_reads_dashes_as_zero_and_other_sets_as_missing(store):
+    exome = store.load("exome_variants")
+    rna = store.load("transcript")
+    rnaseq = store.load("rnaseq")
+    assert exome.values[0][5] == 0.0
+    assert math.isnan(rna.values[0][5])
+    assert math.isnan(rnaseq.values[0][5])
+    assert np.allclose(np.delete(rna.values[0], 5), np.delete(GENE_A, 5))
+
+
+def test_pmid_from_footnotes(store):
+    assert store.load("transcript").meta["pmid"] == "12345678"
+    assert store.load("protein_swath").meta["pmid"] == "25730263"
+    assert store.load("drug_activity").meta["pmid"] is None
+
+
+def test_cell_line_metadata_matches_all_60_names(store):
+    metadata = store.cell_lines()
+    matched = cell_line_index(CELL_LINES, metadata["lines"])
+    assert all(m is not None for m in matched)
+    assert matched[CELL_LINES.index("LE:HL-60(TB)")]["cell_line_name"] == "LE:HL_60"
+    assert matched[CELL_LINES.index("ME:LOX IMVI")]["cell_line_name"] == "ME:LOXIMVI"
+    assert "h ME:LOXIMVI is amelanotic." in metadata["notes"]
+
+
+def test_fetch_downloads_from_cellminer_and_installs(isolated_cache, cellminer):
+    store = DatasetStore(http=cellminer.client())
+    meta = store.fetch("drug_activity")
+    assert meta["url"] == DATASETS["drug_activity"].url
+    assert meta["zip_bytes"] > 0 and len(meta["zip_sha256"]) == 64
+    assert store.is_ready("drug_activity")
+    assert len(store.cell_lines()["lines"]) == 60
+    request = cellminer.requests[-1]
+    assert request.headers["user-agent"].startswith("nci60-mcp (")
+
+
+def test_require_downloads_in_the_background_then_serves(isolated_cache, cellminer):
+    store = DatasetStore(http=cellminer.client())
+    with pytest.raises(ToolError, match="started downloading"):
+        store.require(["drug_activity", "transcript"])
+    store._thread.join(timeout=30)
+    assert store.status["stage"] == "done", store.status
+    drug, rna = store.require(["drug_activity", "transcript"])
+    assert drug.spec.key == "drug_activity" and rna.spec.key == "transcript"
+
+
+def test_require_reports_a_failed_download(isolated_cache, cellminer):
+    cellminer.files.clear()
+    store = DatasetStore(http=cellminer.client())
+    with pytest.raises(ToolError):
+        store.require(["almanac"])
+    store._thread.join(timeout=30)
+    assert store.status["stage"] == "failed"
+    with pytest.raises(ToolError, match="previous attempt failed"):
+        store.require(["almanac"])
+    store._thread.join(timeout=30)
+
+
+def test_auto_download_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("NCI60_MCP_AUTO_DOWNLOAD", "0")
+    with pytest.raises(ToolError, match="nci60-mcp download almanac"):
+        DatasetStore().require(["almanac"])
+
+
+def test_lock_blocks_a_second_download_and_expires(isolated_cache):
+    with FetchLock(isolated_cache):
+        with pytest.raises(ToolError, match="Another process"):
+            FetchLock(isolated_cache).__enter__()
+    lock = isolated_cache / "download.lock"
+    lock.write_text(json.dumps({"pid": 1}))
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    with FetchLock(isolated_cache):
+        pass
+    assert not lock.exists()
+
+
+def test_status_lists_ready_datasets(store):
+    status = status_dict(store)
+    assert status["datasets"]["drug_activity"]["ready"] is True
+    assert status["datasets"]["drug_activity"]["version"] == "9.99"
