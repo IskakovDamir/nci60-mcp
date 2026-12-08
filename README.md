@@ -18,7 +18,7 @@ With [uv](https://docs.astral.sh/uv/):
 uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp download --all
 ```
 
-This downloads the eight data sets the server uses (about 57 MB of ZIP files, about 24 MB after parsing) into your user cache folder. CellMiner's server is slow, often 100 to 200 KB/s, so it can take several minutes. If you skip this step, a tool that needs a missing data set starts downloading it in the background and asks the agent to try again shortly; set `NCI60_MCP_AUTO_DOWNLOAD=0` to turn that off.
+This downloads the eight data sets the server uses (about 57 MB of ZIP files, about 24 MB after parsing) into your user cache folder. CellMiner's server is slow: on 2026-12-08 the full download took 8.5 minutes, about 110 KB/s. If you skip this step, a tool that needs a missing data set starts downloading it in the background and asks the agent to try again shortly; set `NCI60_MCP_AUTO_DOWNLOAD=0` to turn that off.
 
 With pip, in a virtual environment with Python 3.11 or newer:
 
