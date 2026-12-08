@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.IskakovDamir/nci60-mcp",
+  "title": "NCI-60 CellMiner",
+  "description": "NCI-60 cancer cell line drug activity, molecular profiles and correlations from CellMiner",
+  "repository": {
+    "url": "https://github.com/IskakovDamir/nci60-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "nci60-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

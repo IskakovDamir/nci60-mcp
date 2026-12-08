@@ -1,5 +1,7 @@
 # nci60-mcp
 
+<!-- mcp-name: io.github.IskakovDamir/nci60-mcp -->
+
 An MCP server that gives AI agents the NCI-60 cancer cell line panel as published by NCI's CellMiner database: compound activity across the 60 cell lines, molecular profiles of genes (transcript expression, RNA-seq, exome variants, copy number, methylation and SWATH protein), correlations between compound activity and those profiles, and NCI-ALMANAC drug combination scores.
 
 The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every response carries a `source` block with the CellMiner version and file date of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
