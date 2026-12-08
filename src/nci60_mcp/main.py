@@ -52,7 +52,11 @@ def run_app(
 @click.option("--force", is_flag=True, help="Download again even if the data set is already on this machine.")
 def download_command(datasets: tuple[str, ...], everything: bool, force: bool) -> None:
     """Download CellMiner data sets (for example `download --all`, or `download drug_activity transcript`)."""
+    import logging
+
     from nci60_mcp._datasets import DATASETS, DatasetStore, FetchLock, cache_dir
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     keys = list(DATASETS) if everything or not datasets else list(datasets)
     unknown = [k for k in keys if k not in DATASETS]
