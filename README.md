@@ -4,7 +4,7 @@ An MCP server that gives AI agents the NCI-60 cancer cell line panel as publishe
 
 The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every response carries a `source` block with the CellMiner version and file date of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
 
-Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. The acceptance test against CellMiner's own correlation tool is described in [docs/acceptance.md](docs/acceptance.md) and is still pending.
+Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. Its correlations match CellMiner's own Pattern comparison tool for every gene against three compounds, within a tolerance fixed before the comparison; see [docs/acceptance.md](docs/acceptance.md).
 
 ## Why this server
 
@@ -101,7 +101,7 @@ The `source` block also links the platform paper that CellMiner's file names for
 
 ## Validation
 
-`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value is context and not the test. The acceptance test compares the server with CellMiner's own Pattern comparison tool on the same version, with a tolerance fixed before the comparison: see [docs/acceptance.md](docs/acceptance.md).
+`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value is context and not the test. The acceptance test compares the server with CellMiner's own Pattern comparison tool, with a tolerance of 0.005 on r fixed before the comparison. On 2026-12-08 CellMiner gave r = 0.776 for SLFN11 and topotecan, and for topotecan, paclitaxel and cisplatin all 26,178 genes agreed within 0.005 (largest difference 0.0022). CellMiner's tool ran on its database 2.14.1 while the server used the 2.16 files; the compound patterns for these three compounds are the same in both. Details: [docs/acceptance.md](docs/acceptance.md).
 
 ## Development
 
