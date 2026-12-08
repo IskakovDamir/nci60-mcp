@@ -15,11 +15,16 @@ authors = [
   { name = "Damir Iskakov" },
 ]
 requires-python = ">=3.11"
+keywords = [ "mcp", "nci-60", "cellminer", "cancer cell lines", "pharmacogenomics", "drug response" ]
 classifiers = [
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+  "Intended Audience :: Science/Research",
 ]
 dependencies = [
   "certifi>=2024.2.2",
@@ -60,6 +65,7 @@ optional-dependencies.test = [
 ]
 # https://docs.pypi.org/project_metadata/#project-urls
 urls.Homepage = "https://github.com/IskakovDamir/nci60-mcp"
+urls.Issues = "https://github.com/IskakovDamir/nci60-mcp/issues"
 urls.Source = "https://github.com/IskakovDamir/nci60-mcp"
 
 scripts.nci60-mcp = "nci60_mcp.main:run_app"
