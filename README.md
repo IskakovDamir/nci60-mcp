@@ -1,122 +1,121 @@
 # nci60-mcp
 
-[![BioContextAI - Registry](https://img.shields.io/badge/Registry-package?style=flat&label=BioContextAI&labelColor=%23fff&color=%233555a1&link=https%3A%2F%2Fbiocontext.ai%2Fregistry)](https://biocontext.ai/registry)
-[![Tests][badge-tests]][tests]
-[![Documentation][badge-docs]][documentation]
+An MCP server that gives AI agents the NCI-60 cancer cell line panel as published by NCI's CellMiner database: compound activity across the 60 cell lines, molecular profiles of genes (transcript expression, RNA-seq, exome variants, copy number, methylation and SWATH protein), correlations between compound activity and those profiles, and NCI-ALMANAC drug combination scores.
 
-[badge-tests]: https://img.shields.io/github/actions/workflow/status/IskakovDamir/nci60-mcp/test.yaml?branch=main
-[badge-docs]: https://img.shields.io/readthedocs/nci60-mcp
+The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every response carries a `source` block with the CellMiner version and file date of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
 
-MCP server for NCI-60 drug activity, molecular profiles and drug-gene correlations from the NCI CellMiner database
+Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. The acceptance test against CellMiner's own correlation tool is described in [docs/acceptance.md](docs/acceptance.md) and is still pending.
 
-## Getting started
+## Why this server
 
-Please refer to the [documentation][],
-in particular, the [API documentation][].
+PharmacoDB, which ToolUniverse already covers, includes NCI-60 drug response but serves no NCI-60 molecular values and no NCI-60 drug-gene associations, and its NCI-60 compound list appears to stop in 2021. CellMiner holds the molecular data, the mechanism-of-action annotations, the NCI-ALMANAC combinations and the compounds tested since then, but offers no API. This server makes that part available to agents.
 
-You can also find the project on [BioContextAI](https://biocontext.ai), the community-hub for biomedical MCP servers: [nci60-mcp on BioContextAI](https://biocontext.ai/registry/IskakovDamir/nci60-mcp).
+## Install
 
-## Installation
-
-You need to have Python 3.10 or newer installed on your system.
-If you don't have Python installed, we recommend installing [uv][].
-
-There are several alternative options to install nci60-mcp:
-
-### 1. Use `uvx` to run it immediately
-After publication to PyPI:
-```bash
-uvx nci60_mcp
-```
-
-Or from a Git repository:
+With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx git+https://github.com/IskakovDamir/nci60-mcp.git@main
+uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp download --all
 ```
 
-### 2. Include it in one of various clients that supports the `mcp.json` standard
+This downloads the eight data sets the server uses (about 57 MB of ZIP files, about 24 MB after parsing) into your user cache folder. CellMiner's server is slow, often 100 to 200 KB/s, so it can take several minutes. If you skip this step, a tool that needs a missing data set starts downloading it in the background and asks the agent to try again shortly; set `NCI60_MCP_AUTO_DOWNLOAD=0` to turn that off.
 
-If your MCP server is published to PyPI, use the following configuration:
+With pip, in a virtual environment with Python 3.11 or newer:
+
+```bash
+pip install git+https://github.com/IskakovDamir/nci60-mcp
+nci60-mcp download --all
+nci60-mcp
+```
+
+`nci60-mcp` alone runs the server over stdio, and `nci60-mcp --transport streamable-http --port 8000` serves it over HTTP on 127.0.0.1. `nci60-mcp status` lists the data sets on your machine with their CellMiner version, and `nci60-mcp download drug_activity transcript` fetches only the ones you name.
+
+## Connect it to a client
+
+Claude Desktop: add this to `claude_desktop_config.json` (Settings, Developer, Edit Config) and restart the app.
 
 ```json
 {
   "mcpServers": {
-    "nci60-mcp": {
+    "nci60": {
       "command": "uvx",
-      "args": ["nci60_mcp"]
-    }
-  }
-}
-```
-In case the MCP server is not yet published to PyPI, use this configuration:
-
-```json
-{
-  "mcpServers": {
-    "nci60-mcp": {
-      "command": "uvx",
-      "args": ["git+https://github.com/IskakovDamir/nci60-mcp.git@main"]
+      "args": ["--from", "git+https://github.com/IskakovDamir/nci60-mcp", "nci60-mcp"]
     }
   }
 }
 ```
 
-For purely local development (e.g., in Cursor or VS Code), use the following configuration:
-
-```json
-{
-  "mcpServers": {
-    "nci60-mcp": {
-      "command": "uvx",
-      "args": [
-        "--refresh",
-        "--from",
-        "path/to/repository",
-        "nci60_mcp"
-      ]
-    }
-  }
-}
-```
-
-If you want to reuse and existing environment for local development, use the following configuration:
-
-```json
-{
-  "mcpServers": {
-    "nci60-mcp": {
-      "command": "uv",
-      "args": ["run", "--directory", "path/to/repository", "nci60_mcp"]
-    }
-  }
-}
-```
-
-### 3. Install it through `pip`:
+Claude Code:
 
 ```bash
-pip install --user nci60_mcp
+claude mcp add nci60 -- uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp
 ```
 
-### 4. Install the latest development version:
+Cursor: put the same `mcpServers` block as for Claude Desktop into `.cursor/mcp.json` in your project, or into `~/.cursor/mcp.json` for all projects.
+
+## Tools
+
+The example results come from CellMiner 2.16 (files dated 10-28-2026), computed on 2026-12-08.
+
+| Tool | What it returns | Example call |
+|---|---|---|
+| `search_compounds` | Compounds by NSC number, name or mechanism-of-action code, with clinical status and the number of experiments behind the z-scores | `search_compounds(query="topotecan")` finds NSC 609699 (19 of 20 experiments pass quality control) |
+| `get_drug_activity` | A compound's activity z-scores for every cell line, with tissue, and the most and least sensitive lines | `get_drug_activity(nsc="609699")` |
+| `get_molecular_profile` | One gene's values across the panel from one molecular data set | `get_molecular_profile(gene="SLFN11", dataset="transcript")` |
+| `correlate_drug_gene` | Pearson or Spearman correlation between a compound's activity and a gene's profile, with n and a p-value | `correlate_drug_gene(nsc="609699", gene="SLFN11")` gives r = 0.7762, n = 60 |
+| `top_correlates` | The genes most correlated with a compound, or the compounds most correlated with a gene, with p-values and Benjamini-Hochberg q-values | `top_correlates(nsc="125973", direction="negative", limit=3)` puts ABCB1 first for paclitaxel (r = -0.659) |
+| `get_almanac_combination` | NCI-ALMANAC ComboScores for a pair of compounds across the cell lines | `get_almanac_combination(nsc_a="740", nsc_b="752")` (methotrexate and thioguanine) |
+| `list_cell_lines` | The 60 cell lines with tissue of origin, histology, age, sex, p53 status, ploidy and doubling time, plus CellMiner's notes | `list_cell_lines()` |
+| `dataset_status` | Which data sets are on this machine, their CellMiner version and file date, and any download in progress | `dataset_status()` |
+
+The molecular data sets are `transcript` (5-platform microarray z-scores, the default), `rnaseq` (log2 FPKM + 1), `exome_variants` (percent probability of a protein-function-affecting variant), `copy_number` (log2 ratio to normal DNA), `methylation` (450K beta values, gene average) and `protein_swath` (SWATH log10 peak area).
+
+### How the numbers are computed
+
+- Compound activity is CellMiner's z-score of the GI50 expressed as -log10 molar, averaged over the experiments that pass CellMiner's quality control. A higher z-score means the cell line is more sensitive, so a positive correlation with a gene means lines with higher values of the gene tend to be more sensitive.
+- Correlations use the cell lines where both values exist; the answer gives that number as n. P-values are two-sided from the t distribution with n - 2 degrees of freedom, as `scipy.stats.pearsonr` computes them, and the test suite checks the server against scipy.
+- `top_correlates` tests every gene (or compound) with at least `min_lines` paired lines (30 by default) and adjusts p-values with the Benjamini-Hochberg procedure over all features tested in that call. With about 26,000 genes, read the q-values.
+- For SWATH protein data, each protein is represented by the peptide CellMiner selected as best unless you ask for all peptides.
+- In the exome data CellMiner marks cell lines without a protein-function-affecting variant with "-"; the server reads those as 0.
+
+## Data source, terms and citation
+
+CellMiner (https://discover.nci.nih.gov/cellminer/) is run by the Genomics and Pharmacology Facility of the Developmental Therapeutics Branch, Center for Cancer Research, National Cancer Institute. The server uses its processed data downloads (https://discover.nci.nih.gov/cellminer/loadDownload.do), CellMiner version 2.16 at the time of writing.
+
+CellMiner states no data licence, and its site disclaimer says that permission to reproduce may be required. This server therefore downloads the files on your machine, uses them there and never redistributes them; the test suite runs on invented data in the same layout. The terms are to be confirmed with the CellMiner team before a release, and this README will record their answer.
+
+CellMiner asks users to cite:
+
+- Shankavaram UT, Varma S, Kane D, et al. CellMiner: a relational database and query tool for the NCI-60 cancer cell lines. BMC Genomics. 2009;10:277. doi:10.1186/1471-2164-10-277
+- Reinhold WC, Sunshine M, Liu H, et al. CellMiner: a web-based suite of genomic and pharmacologic tools to explore transcript and drug patterns in the NCI-60 cell line set. Cancer Res. 2012;72(14):3499-3511. doi:10.1158/0008-5472.CAN-12-1370
+
+The `source` block also links the platform paper that CellMiner's file names for each molecular data set (for example the NCI-60 exome paper for `exome_variants`).
+
+## Caveats and limits
+
+- NCI-60 lines are cancer cell lines grown in culture. A correlation across them is an association within this panel and says nothing by itself about cause or about response in patients. Tissue of origin shapes many correlations: for topotecan, for example, the two most sensitive lines are leukemia lines.
+- ME:MDA-MB-435 and ME:MDA-N behave as melanoma lines although MDA-MB-435 was first described as breast cancer, and OV:NCI/ADR-RES derives from OVCAR-8; `list_cell_lines` repeats CellMiner's notes on these.
+- Many compounds rest on a single experiment. `search_compounds` and the compound labels give the number of experiments that pass quality control.
+- In the copy number data, neighbouring genes in the same segment share a value, so their correlations are identical.
+- The server does not yet check CellMiner for newer files on its own; run `nci60-mcp download --all --force` after a CellMiner release.
+
+## Validation
+
+`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value is context and not the test. The acceptance test compares the server with CellMiner's own Pattern comparison tool on the same version, with a tolerance fixed before the comparison: see [docs/acceptance.md](docs/acceptance.md).
+
+## Development
 
 ```bash
-pip install git+https://github.com/IskakovDamir/nci60-mcp.git@main
+git clone https://github.com/IskakovDamir/nci60-mcp
+cd nci60-mcp
+uv venv && uv pip install -e ".[test]"
+uv run pytest                # offline tests on synthetic CellMiner-shaped files
+uv run pytest --live         # also download from CellMiner and check the real files
+uvx ruff check . && uvx ruff format --check .
 ```
 
-## Contact
+Downloads and parsed data go to the user cache folder from `platformdirs` (on macOS `~/Library/Caches/nci60-mcp`); set `NCI60_MCP_CACHE_DIR` to use another folder.
 
-If you found a bug, please use the [issue tracker][].
+## Licence
 
-## Citation
-
-> t.b.a
-
-[uv]: https://github.com/astral-sh/uv
-[issue tracker]: https://github.com/IskakovDamir/nci60-mcp/issues
-[tests]: https://github.com/IskakovDamir/nci60-mcp/actions/workflows/test.yaml
-[documentation]: https://nci60-mcp.readthedocs.io
-[changelog]: https://nci60-mcp.readthedocs.io/en/latest/changelog.html
-[api documentation]: https://nci60-mcp.readthedocs.io/en/latest/api.html
-[pypi]: https://pypi.org/project/nci60-mcp
+MIT, see `LICENSE`. The data belong to the National Cancer Institute and are subject to CellMiner's terms.
