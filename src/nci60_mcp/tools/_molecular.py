@@ -1,0 +1,238 @@
+"""Molecular profiles and drug-gene correlations across the NCI-60 panel."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import numpy as np
+from mcp.server.mcpserver.exceptions import ToolError
+
+from nci60_mcp._stats import bh_q_values, correlate_rows, p_values
+from nci60_mcp.mcp import mcp
+from nci60_mcp.tools._common import (
+    GeneDataset,
+    compound_label,
+    dataset_choice,
+    find_compound,
+    find_gene_rows,
+    per_line,
+    require,
+    row_label,
+    source,
+)
+
+Method = Literal["pearson", "spearman"]
+Direction = Literal["both", "positive", "negative"]
+CORRELATION_NOTES = [
+    "Correlations use the cell lines where both values exist (n). P-values are two-sided from the t distribution "
+    "with n - 2 degrees of freedom.",
+    "A positive correlation with drug activity means lines with higher values tend to be more sensitive, since "
+    "a higher activity z-score means more sensitive.",
+]
+
+
+def _round(value: float, digits: int = 4) -> float | None:
+    return None if value is None or np.isnan(value) else round(float(value), digits)
+
+
+@mcp.tool()
+def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_peptides: bool = False) -> dict[str, Any]:
+    """Return one gene's values across the NCI-60 cell lines from a CellMiner molecular data set.
+
+    Parameters
+    ----------
+    gene : str
+        HUGO gene symbol, for example "SLFN11".
+    dataset : str
+        'transcript' (5-platform microarray z-scores, default), 'rnaseq' (log2 FPKM + 1), 'exome_variants'
+        (percent probability of a protein-function-affecting variant), 'copy_number' (log2 ratio), 'methylation'
+        (beta value) or 'protein_swath' (SWATH log10 peak area).
+    all_peptides : bool
+        For 'protein_swath', return every peptide of the protein instead of the one CellMiner selected.
+
+    Returns
+    -------
+    dict
+        One profile per matching row (a gene can have several rows, for example several peptides), each with the
+        value for every cell line and its tissue, plus the source block.
+    """
+    (data,) = require(dataset_choice(dataset))
+    rows = find_gene_rows(data, gene, all_peptides=all_peptides)
+    profiles = []
+    for row in rows:
+        values = data.values[row]
+        profiles.append(
+            {
+                **row_label(data, row),
+                "cell_lines_with_data": int((~np.isnan(values)).sum()),
+                "values": per_line(data, values),
+            }
+        )
+    return {
+        "gene": gene.strip().upper(),
+        "dataset": dataset,
+        "values_mean": data.spec.values,
+        "profiles": profiles,
+        "source": source(data),
+    }
+
+
+@mcp.tool()
+def correlate_drug_gene(
+    nsc: str, gene: str, dataset: GeneDataset = "transcript", method: Method = "pearson"
+) -> dict[str, Any]:
+    """Correlate a compound's activity with a gene's molecular profile across the NCI-60 cell lines.
+
+    The classic example is SLFN11 expression against topotecan (NSC 609699). The answer gives r, the number of cell
+    lines used, the method and a two-sided p-value.
+
+    Parameters
+    ----------
+    nsc : str
+        The compound's NSC number.
+    gene : str
+        HUGO gene symbol.
+    dataset : str
+        Molecular data set, as in `get_molecular_profile` (default 'transcript').
+    method : str
+        'pearson' (default) or 'spearman'.
+
+    Returns
+    -------
+    dict
+        The compound, the gene row(s) and for each the correlation, n and p-value, plus notes and the source block.
+    """
+    drugs, data = require("drug_activity", dataset_choice(dataset))
+    drug_row = find_compound(drugs, nsc)
+    gene_rows = find_gene_rows(data, gene)
+    r, n = correlate_rows(drugs.values[drug_row], data.values[gene_rows], method)
+    p = p_values(r, n)
+    results = [
+        {
+            **row_label(data, row),
+            "r": _round(r[i]),
+            "n": int(n[i]),
+            "p_value": None if np.isnan(p[i]) else float(f"{p[i]:.3g}"),
+        }
+        for i, row in enumerate(gene_rows)
+    ]
+    notes = list(CORRELATION_NOTES)
+    if any(res["r"] is None for res in results):
+        notes.append("r is missing where fewer than three lines have both values or one profile is constant.")
+    return {
+        "compound": compound_label(drugs, drug_row),
+        "dataset": dataset,
+        "method": method,
+        "correlations": results,
+        "notes": notes,
+        "source": source(drugs, data),
+    }
+
+
+@mcp.tool()
+def top_correlates(
+    nsc: str | None = None,
+    gene: str | None = None,
+    dataset: GeneDataset = "transcript",
+    method: Method = "pearson",
+    direction: Direction = "both",
+    limit: int = 20,
+    min_lines: int = 30,
+    clinical_status: str | None = None,
+) -> dict[str, Any]:
+    """Rank the genes most correlated with a compound's activity, or the compounds most correlated with a gene.
+
+    Give `nsc` to rank the genes of `dataset` against that compound, or `gene` to rank all compounds against that
+    gene's profile in `dataset`. Every feature with at least `min_lines` paired cell lines is tested, and each result
+    carries its p-value and a Benjamini-Hochberg q-value computed over all features tested.
+
+    Parameters
+    ----------
+    nsc : str | None
+        Compound NSC number (rank genes).
+    gene : str | None
+        HUGO gene symbol (rank compounds).
+    dataset : str
+        Molecular data set for the genes, as in `get_molecular_profile` (default 'transcript').
+    method : str
+        'pearson' (default) or 'spearman'.
+    direction : str
+        'both' ranks by absolute r (default), 'positive' or 'negative' keeps one sign.
+    limit : int
+        Number of results, 1 to 100.
+    min_lines : int
+        Minimum number of cell lines with both values, 10 to 60 (default 30).
+    clinical_status : str | None
+        When ranking compounds, 'FDA approved' or 'Clinical trial' keeps only those (before testing).
+
+    Returns
+    -------
+    dict
+        The query, how many features were tested, the ranked results with r, n, p-value and q-value, notes and the
+        source block.
+    """
+    if (nsc is None) == (gene is None):
+        raise ToolError("Give either nsc (to rank genes) or gene (to rank compounds), not both.")
+    if not 1 <= limit <= 100:
+        raise ToolError("limit must be between 1 and 100.")
+    if not 10 <= min_lines <= 60:
+        raise ToolError("min_lines must be between 10 and 60.")
+    drugs, data = require("drug_activity", dataset_choice(dataset))
+    if nsc is not None:
+        query_row = find_compound(drugs, nsc)
+        x, candidates, labels = drugs.values[query_row], data.values, "gene"
+        keep = np.arange(data.values.shape[0])
+        query = {"compound": compound_label(drugs, query_row), "ranking": f"genes in {dataset}"}
+    else:
+        gene_row = find_gene_rows(data, gene)[0]
+        x = data.values[gene_row]
+        statuses = drugs.column("Clinical status")
+        keep = np.array(
+            [
+                i
+                for i, s in enumerate(statuses)
+                if clinical_status is None or (s or "").lower() == clinical_status.lower()
+            ],
+            dtype=int,
+        )
+        candidates, labels = drugs.values[keep], "compound"
+        query = {"gene": row_label(data, gene_row), "dataset": dataset, "ranking": "compounds"}
+    r, n = correlate_rows(x, candidates, method)
+    tested = (n >= min_lines) & ~np.isnan(r)
+    p = np.where(tested, p_values(r, n), np.nan)
+    q = bh_q_values(p)
+    order_key = {"both": -np.abs(r), "positive": -r, "negative": r}[direction]
+    order = [i for i in np.argsort(np.where(tested, order_key, np.inf), kind="stable") if tested[i]]
+    if direction == "positive":
+        order = [i for i in order if r[i] > 0]
+    elif direction == "negative":
+        order = [i for i in order if r[i] < 0]
+    results = []
+    for i in order[:limit]:
+        row = int(keep[i])
+        label = row_label(data, row) if labels == "gene" else compound_label(drugs, row)
+        results.append(
+            {
+                **label,
+                "r": _round(r[i]),
+                "n": int(n[i]),
+                "p_value": float(f"{p[i]:.3g}"),
+                "q_value": float(f"{q[i]:.3g}"),
+            }
+        )
+    return {
+        **query,
+        "method": method,
+        "direction": direction,
+        "min_lines": min_lines,
+        "features_tested": int(tested.sum()),
+        "features_skipped": int((~tested).sum()),
+        "results": results,
+        "notes": [
+            *CORRELATION_NOTES,
+            "q-values are Benjamini-Hochberg adjusted over all features tested in this call. With tens of thousands "
+            "of genes, small p-values are expected by chance; read q-values, not p-values, when screening.",
+            "Features were skipped when fewer than min_lines cell lines had both values or a profile was constant.",
+        ],
+        "source": source(drugs, data),
+    }
