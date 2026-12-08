@@ -26,7 +26,11 @@ dependencies = [
   "click>=8.1",
   "httpx>=0.27,<1",
   "mcp>=2.3,<3",
+  "numpy>=1.26",
+  "openpyxl>=3.1",
   "platformdirs>=4",
+  "scipy>=1.11",
+  "xlrd>=2",
 ]
 optional-dependencies.dev = [
   "pre-commit",
@@ -52,6 +56,7 @@ optional-dependencies.test = [
   "coverage",
   "pytest",
   "pytest-asyncio",
+  "xlwt>=1.3",
 ]
 # https://docs.pypi.org/project_metadata/#project-urls
 urls.Homepage = "https://github.com/IskakovDamir/nci60-mcp"
