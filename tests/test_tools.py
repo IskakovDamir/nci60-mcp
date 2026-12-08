@@ -1,0 +1,158 @@
+import numpy as np
+import pytest
+from mcp.client import Client
+from mcp.server.mcpserver.exceptions import ToolError
+from scipy import stats
+
+import nci60_mcp
+from nci60_mcp.tools import (
+    correlate_drug_gene,
+    dataset_status,
+    get_almanac_combination,
+    get_drug_activity,
+    get_molecular_profile,
+    list_cell_lines,
+    search_compounds,
+    top_correlates,
+)
+
+from .synthetic import CELL_LINES, DRUG_A, DRUG_B, GENE_A
+
+
+def _assert_source(result, *datasets):
+    source = result["source"]
+    assert [d["dataset"] for d in source["datasets"]] == list(datasets)
+    assert source["datasets"][0]["cellminer_version"] == "9.99"
+    assert any("Shankavaram" in c for c in source["citations"])
+    assert "never redistributes" in source["terms"]
+    assert "association" in source["caveat"]
+
+
+def test_search_compounds_by_name_nsc_and_mechanism(store):
+    assert [c["nsc"] for c in search_compounds("testa")["compounds"]] == ["900001"]
+    assert search_compounds("NSC 900002")["compounds"][0]["name"] == "Fakeplatin"
+    assert [c["nsc"] for c in search_compounds("AlkAg")["compounds"]] == ["900002"]
+    approved = search_compounds("in", clinical_status="FDA approved")
+    assert {c["clinical_status"] for c in approved["compounds"]} == {"FDA approved"}
+    first = search_compounds("Testamycin")["compounds"][0]
+    assert first["experiments"] == 12 and first["experiments_after_qc"] == 10
+    _assert_source(search_compounds("testa"), "drug_activity")
+
+
+def test_get_drug_activity_orders_lines_by_sensitivity(store):
+    result = get_drug_activity("NSC 900001")
+    assert result["compound"]["name"] == "Testamycin"
+    assert result["cell_lines_with_data"] == 60
+    values = [e["value"] for e in result["activity"]]
+    assert values == pytest.approx(list(DRUG_A))
+    top = result["most_sensitive"]
+    assert top[0]["value"] == max(values)
+    assert [e["value"] for e in top] == sorted((e["value"] for e in top), reverse=True)
+    assert result["activity"][CELL_LINES.index("LE:HL-60(TB)")]["tissue"] == "Leukemia"
+
+
+def test_unknown_or_malformed_nsc(store):
+    with pytest.raises(ToolError, match="NSC 123 is not among"):
+        get_drug_activity("123")
+    with pytest.raises(ToolError, match="not an NSC number"):
+        get_drug_activity("topotecan")
+
+
+def test_get_molecular_profile_and_peptides(store):
+    profile = get_molecular_profile("genea")["profiles"][0]
+    assert profile["gene"] == "GENEA" and profile["cell_lines_with_data"] == 59
+    assert profile["values"][5]["value"] is None
+    exome = get_molecular_profile("GENEC", dataset="exome_variants")["profiles"][0]
+    assert exome["values"][0]["value"] == 0.0
+    swath = get_molecular_profile("GENEA", dataset="protein_swath")
+    assert [p["peptide"] for p in swath["profiles"]] == ["1_PEPTIDEA_2"]
+    assert len(get_molecular_profile("GENEA", dataset="protein_swath", all_peptides=True)["profiles"]) == 2
+    with pytest.raises(ToolError, match="not in RNA: 5 Platform"):
+        get_molecular_profile("NOSUCHGENE")
+    with pytest.raises(ToolError, match="dataset must be one of"):
+        get_molecular_profile("GENEA", dataset="proteome")
+
+
+@pytest.mark.parametrize("method", ["pearson", "spearman"])
+def test_correlate_drug_gene_matches_scipy(store, method):
+    result = correlate_drug_gene("900001", "GENEA", method=method)
+    mask = np.ones(60, dtype=bool)
+    mask[5] = False
+    reference = (stats.pearsonr if method == "pearson" else stats.spearmanr)(DRUG_A[mask], GENE_A[mask])
+    found = result["correlations"][0]
+    assert found["n"] == 59
+    assert found["r"] == pytest.approx(reference[0], abs=5e-5)
+    assert found["p_value"] == pytest.approx(reference[1], rel=1e-2)
+    _assert_source(result, "drug_activity", "transcript")
+
+
+def test_top_correlates_ranks_genes_for_a_compound(store):
+    result = top_correlates(nsc="900001", min_lines=30)
+    assert result["results"][0]["gene"] == "GENEA"
+    assert result["features_tested"] == 2 and result["features_skipped"] == 1
+    assert all(0 <= r["q_value"] <= 1 for r in result["results"])
+    assert result["results"][0]["q_value"] >= result["results"][0]["p_value"]
+
+
+def test_top_correlates_ranks_compounds_for_a_gene(store):
+    result = top_correlates(gene="GENEA")
+    names = [r["name"] for r in result["results"]]
+    assert names[0] in {"Testamycin", "Fakeplatin"}
+    assert "Placebonil" not in names
+    negative = top_correlates(gene="GENEA", direction="negative")
+    assert [r["name"] for r in negative["results"]] == ["Fakeplatin"]
+    assert negative["results"][0]["r"] == pytest.approx(
+        stats.pearsonr(np.delete(DRUG_B, [3, 5]), np.delete(GENE_A, [3, 5]))[0], abs=5e-5
+    )
+    approved = top_correlates(gene="GENEA", clinical_status="FDA approved")
+    assert [r["name"] for r in approved["results"]] == ["Testamycin"]
+
+
+def test_top_correlates_input_checks(store):
+    with pytest.raises(ToolError, match="either nsc"):
+        top_correlates(nsc="900001", gene="GENEA")
+    with pytest.raises(ToolError, match="either nsc"):
+        top_correlates()
+    with pytest.raises(ToolError, match="min_lines"):
+        top_correlates(nsc="900001", min_lines=5)
+
+
+def test_almanac_pair_in_either_order(store):
+    result = get_almanac_combination("900002", "900001")
+    assert [p["name"] for p in result["pair"]] == ["Testamycin", "Fakeplatin"]
+    assert result["cell_lines_with_data"] == 59
+    assert result["scores"][-1]["value"] is None
+    with pytest.raises(ToolError, match="combined with 1 compounds"):
+        get_almanac_combination("900001", "900003")
+
+
+def test_list_cell_lines(store):
+    result = list_cell_lines()
+    assert [c["cell_line"] for c in result["cell_lines"]] == CELL_LINES
+    assert result["cell_lines"][0]["tissue_of_origin"] == "Breast"
+    assert "Leukemia" in result["tissues"]
+    assert "h ME:LOXIMVI is amelanotic." in result["metadata_notes"]
+
+
+def test_dataset_status(store):
+    status = dataset_status()
+    assert all(entry["ready"] for entry in status["datasets"].values())
+
+
+async def test_tools_over_mcp(store):
+    async with Client(nci60_mcp.mcp) as client:
+        names = {t.name for t in (await client.list_tools()).tools}
+        assert names == {
+            "correlate_drug_gene",
+            "dataset_status",
+            "get_almanac_combination",
+            "get_drug_activity",
+            "get_molecular_profile",
+            "list_cell_lines",
+            "search_compounds",
+            "top_correlates",
+        }
+        ok = await client.call_tool("correlate_drug_gene", {"nsc": "900001", "gene": "GENEA"})
+        assert not ok.is_error and ok.structured_content["correlations"][0]["n"] == 59
+        bad = await client.call_tool("get_drug_activity", {"nsc": "1"})
+        assert bad.is_error and "is not among" in bad.content[0].text
