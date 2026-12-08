@@ -1,0 +1,172 @@
+"""Compound tools: search, activity across the panel, NCI-ALMANAC combinations."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+from mcp.server.mcpserver.exceptions import ToolError
+
+from nci60_mcp.mcp import mcp
+from nci60_mcp.tools._common import compound_label, find_compound, normalise_nsc, per_line, require, source
+
+
+@mcp.tool()
+def search_compounds(query: str, limit: int = 20, clinical_status: str | None = None) -> dict[str, Any]:
+    """Find NCI-60 compounds by NSC number, name or mechanism of action code, among those with activity z-scores.
+
+    Parameters
+    ----------
+    query : str
+        An NSC number ("609699" or "NSC 609699"), part of a name ("topotecan") or a mechanism code ("TOP1").
+    limit : int
+        Number of compounds to return, 1 to 100.
+    clinical_status : str | None
+        'FDA approved' or 'Clinical trial' to keep only those compounds.
+
+    Returns
+    -------
+    dict
+        Matching compounds with NSC, name, clinical status, mechanism of action and the number of experiments
+        behind the z-scores, plus the source block.
+    """
+    text = query.strip()
+    if len(text) < 2:
+        raise ToolError("Give at least two characters.")
+    if not 1 <= limit <= 100:
+        raise ToolError("limit must be between 1 and 100.")
+    (drugs,) = require("drug_activity")
+    nscs = drugs.column("NSC #")
+    names = drugs.column("Drug name")
+    moas = drugs.column("Mechanism of action")
+    statuses = drugs.column("Clinical status")
+    lowered = text.lower()
+    exact_nsc = None
+    try:
+        exact_nsc = normalise_nsc(text)
+    except ToolError:
+        pass
+    hits: list[tuple[int, int]] = []
+    for i, (nsc, name, moa) in enumerate(zip(nscs, names, moas, strict=True)):
+        if clinical_status and (statuses[i] or "").lower() != clinical_status.lower():
+            continue
+        if exact_nsc and nsc == exact_nsc:
+            hits.append((0, i))
+        elif name and lowered in name.lower():
+            hits.append((1 if name.lower().startswith(lowered) else 2, i))
+        elif moa and lowered in moa.lower().split("|"):
+            hits.append((3, i))
+    hits.sort(key=lambda h: (h[0], (names[h[1]] or "").lower()))
+    return {
+        "query": text,
+        "matches": len(hits),
+        "compounds": [compound_label(drugs, i) for _, i in hits[:limit]],
+        "notes": [
+            f"Searched the {len(nscs):,} compounds that have activity z-scores in CellMiner (compounds whose NCI-60 "
+            "experiments pass CellMiner's quality control).",
+            "Mechanism of action codes are CellMiner's (for example TOP1 for topoisomerase 1 inhibitors).",
+        ],
+        "source": source(drugs),
+    }
+
+
+@mcp.tool()
+def get_drug_activity(nsc: str) -> dict[str, Any]:
+    """Return a compound's activity z-scores across the 60 NCI-60 cell lines, with the most and least sensitive lines.
+
+    A higher z-score means the cell line is more sensitive (activity is the GI50 as -log10 molar).
+
+    Parameters
+    ----------
+    nsc : str
+        The compound's NSC number, for example "609699" for topotecan.
+
+    Returns
+    -------
+    dict
+        The compound, the z-score for each cell line with its tissue, the number of lines with data, the five most
+        and least sensitive lines, and the source block.
+    """
+    (drugs,) = require("drug_activity")
+    row = find_compound(drugs, nsc)
+    values = drugs.values[row]
+    lines = per_line(drugs, values)
+    measured = [entry for entry in lines if entry["value"] is not None]
+    ranked = sorted(measured, key=lambda e: -e["value"])
+    return {
+        "compound": compound_label(drugs, row),
+        "cell_lines_with_data": len(measured),
+        "most_sensitive": ranked[:5],
+        "least_sensitive": ranked[-5:][::-1],
+        "activity": lines,
+        "notes": [
+            "Values are z-scores across the cell lines with data, so they compare lines with each other for this "
+            "compound; they are not GI50 concentrations.",
+        ],
+        "source": source(drugs),
+    }
+
+
+@mcp.tool()
+def get_almanac_combination(nsc_a: str, nsc_b: str) -> dict[str, Any]:
+    """Return NCI-ALMANAC combination scores for a pair of compounds across the NCI-60 cell lines.
+
+    Parameters
+    ----------
+    nsc_a, nsc_b : str
+        The two compounds' NSC numbers, in any order.
+
+    Returns
+    -------
+    dict
+        The pair, the ComboScore for each cell line, summary counts and the source block.
+    """
+    (almanac,) = require("almanac")
+    a, b = normalise_nsc(nsc_a), normalise_nsc(nsc_b)
+    first, second = almanac.column("NSC #1"), almanac.column("NSC #2")
+    rows = [i for i, (x, y) in enumerate(zip(first, second, strict=True)) if {x, y} == {a, b}]
+    if not rows:
+        partners = sorted(
+            {y for x, y in zip(first, second, strict=True) if x == a}
+            | {x for x, y in zip(first, second, strict=True) if y == a}
+        )
+        raise ToolError(
+            f"NCI-ALMANAC has no combination of NSC {a} and NSC {b}."
+            + (
+                f" NSC {a} was combined with {len(partners)} compounds, for example {partners[:10]}."
+                if partners
+                else ""
+            )
+        )
+    row = rows[0]
+    annotation = almanac.annotations[row]
+    values = almanac.values[row]
+    measured = values[~np.isnan(values)]
+    lines = per_line(almanac, values)
+    ranked = sorted((e for e in lines if e["value"] is not None), key=lambda e: -e["value"])
+    return {
+        "pair": [
+            {
+                "nsc": annotation[0],
+                "name": annotation[1],
+                "clinical_status": annotation[2],
+                "mechanism_of_action": annotation[3],
+            },
+            {
+                "nsc": annotation[4],
+                "name": annotation[5],
+                "clinical_status": annotation[6],
+                "mechanism_of_action": annotation[7],
+            },
+        ],
+        "cell_lines_with_data": int(measured.size),
+        "mean_score": round(float(measured.mean()), 2) if measured.size else None,
+        "lines_with_positive_score": int((measured > 0).sum()),
+        "highest_scores": ranked[:5],
+        "scores": lines,
+        "notes": [
+            "ComboScore: generally, a higher score means the pair slowed growth more than expected from each "
+            "compound tested alone (CellMiner's definition).",
+        ],
+        "source": source(almanac),
+    }
