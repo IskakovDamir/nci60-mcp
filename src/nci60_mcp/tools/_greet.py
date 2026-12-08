@@ -1,7 +1,7 @@
 from nci60_mcp.mcp import mcp
 
 
-@mcp.tool
+@mcp.tool()
 def greet(name: str) -> str:
     """Greeting function.
 
