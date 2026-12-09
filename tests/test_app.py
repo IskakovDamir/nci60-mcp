@@ -66,3 +66,10 @@ def test_importing_the_package_does_not_import_scipy():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]"
 
+
+async def test_server_reports_the_package_version():
+    from mcp.client import Client
+
+    assert nci60_mcp.mcp.version == nci60_mcp.__version__
+    async with Client(nci60_mcp.mcp) as client:
+        assert client.server_info.version == nci60_mcp.__version__ != ""

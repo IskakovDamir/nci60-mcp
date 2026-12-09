@@ -1,3 +1,4 @@
+from importlib.metadata import version
 from typing import Any
 
 from mcp.server import MCPServer
@@ -43,4 +44,9 @@ async def check_argument_names(ctx: ServerRequestContext[Any, Any], call_next: C
     return await call_next(ctx)
 
 
-mcp: MCPServer = MCPServer(name="nci60-mcp", instructions=INSTRUCTIONS, middleware=[check_argument_names])
+mcp: MCPServer = MCPServer(
+    name="nci60-mcp",
+    version=version("nci60-mcp"),
+    instructions=INSTRUCTIONS,
+    middleware=[check_argument_names],
+)
