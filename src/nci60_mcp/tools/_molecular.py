@@ -29,6 +29,24 @@ CORRELATION_NOTES = [
     "A positive correlation with drug activity means lines with higher values tend to be more sensitive, since "
     "a higher activity z-score means more sensitive.",
 ]
+# Data sets in which CellMiner's Pattern comparison web tool counts a missing value as 0 (docs/acceptance.md).
+COUNTED_AS_ZERO_BY_CELLMINER = {"copy_number": "copy number", "protein_swath": "SWATH protein"}
+
+
+def _zero_rule_note(dataset: str, lines_left_out: int | None = None) -> list[str]:
+    """Say where CellMiner's web tool treats a missing value differently from this server."""
+    if dataset not in COUNTED_AS_ZERO_BY_CELLMINER or lines_left_out == 0:
+        return []
+    subject = (
+        "for genes with missing values"
+        if lines_left_out is None
+        else f"for this gene, which has no value in {lines_left_out} of the cell lines"
+    )
+    return [
+        f"CellMiner's Pattern comparison web tool counts a missing {COUNTED_AS_ZERO_BY_CELLMINER[dataset]} value "
+        f"as 0 and this server leaves a cell line with a missing value out of the correlation, so {subject} the two "
+        "values of r can differ. The measured agreement is in docs/acceptance.md of the nci60-mcp repository."
+    ]
 
 
 def _round(value: float, digits: int = 4) -> float | None:
@@ -116,7 +134,9 @@ def correlate_drug_gene(
         }
         for i, row in enumerate(gene_rows)
     ]
-    notes = list(CORRELATION_NOTES)
+    activity = drugs.values[drug_row]
+    left_out = max(int((np.isnan(data.values[row]) & ~np.isnan(activity)).sum()) for row in gene_rows)
+    notes = [*CORRELATION_NOTES, *_zero_rule_note(dataset, left_out)]
     if any(res["r"] is None for res in results):
         notes.append("r is missing where fewer than three lines have both values or one profile is constant.")
     return {
@@ -237,6 +257,7 @@ def top_correlates(
             "q-values are Benjamini-Hochberg adjusted over all features tested in this call. With tens of thousands "
             "of genes, small p-values are expected by chance; read q-values, not p-values, when screening.",
             "Features were skipped when fewer than min_lines cell lines had both values or a profile was constant.",
+            *_zero_rule_note(dataset),
         ],
         "source": source(drugs, data),
     }

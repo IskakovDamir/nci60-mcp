@@ -162,3 +162,18 @@ def test_top_correlates_ranks_only_selected_swath_peptides(store):
     result = top_correlates(nsc="900001", dataset="protein_swath", min_lines=30)
     assert result["features_tested"] == 2
     assert {r["peptide"] for r in result["results"]} == {"1_PEPTIDEA_2", "3_PEPTIDEC_2"}
+
+
+def _mentions_zero_rule(result):
+    return any("counts a missing" in note and "as 0" in note for note in result["notes"])
+
+
+def test_note_where_cellminer_counts_a_missing_value_as_zero(store):
+    # GENEA has no value for one cell line; CellMiner's web tool counts that as 0 in copy number and SWATH data.
+    assert _mentions_zero_rule(correlate_drug_gene("900001", "GENEA", dataset="copy_number"))
+    assert _mentions_zero_rule(correlate_drug_gene("900001", "GENEB", dataset="protein_swath"))
+    assert not _mentions_zero_rule(correlate_drug_gene("900001", "GENEB", dataset="copy_number"))  # no missing value
+    assert not _mentions_zero_rule(correlate_drug_gene("900001", "GENEA", dataset="transcript"))
+    assert _mentions_zero_rule(top_correlates(nsc="900001", dataset="copy_number"))
+    assert _mentions_zero_rule(top_correlates(gene="GENEA", dataset="protein_swath"))
+    assert not _mentions_zero_rule(top_correlates(nsc="900001", dataset="transcript"))
