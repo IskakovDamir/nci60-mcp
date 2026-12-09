@@ -9,7 +9,8 @@ import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from nci60_mcp._datasets import Dataset, cell_line_index, get_store
+from nci60_mcp._datasets import CELL_LINE_ALIASES, Dataset, cell_line_index, get_store
+from nci60_mcp._tables import cell_line_key
 
 
 def enumeration(*values: str) -> Any:
@@ -171,6 +172,25 @@ def compound_label(drugs: Dataset, row: int) -> dict[str, Any]:
 def cell_line_facts(names: list[str]) -> list[dict[str, Any] | None]:
     """Return CellMiner's metadata for each cell line name, matched across spellings."""
     return cell_line_index(names, get_store().cell_lines().get("lines", []))
+
+
+def find_cell_line(names: list[str], cell_line: str) -> int:
+    """Return the position of a cell line given in a common spelling ("SF-268", "SF268", "CNS:SF_268")."""
+    lookup: dict[str, int] = {}
+    for index, name in enumerate(names):
+        full, short = cell_line_key(name), cell_line_key(name.partition(":")[2])
+        spellings = [full, *(alias for alias, target in CELL_LINE_ALIASES.items() if target == full)]
+        for spelling in spellings:  # with the tissue prefix, then without it
+            lookup.setdefault(spelling, index)
+            lookup.setdefault(spelling[len(full) - len(short) :], index)
+    wanted = cell_line_key(cell_line)
+    if wanted not in lookup:
+        raise ToolError(
+            f"{cell_line!r} is not one of the {len(names)} NCI-60 cell lines in CellMiner's data. list_cell_lines "
+            f"gives their names, for example {names[min(5, len(names) - 1)]!r}; the tissue prefix and the "
+            "punctuation can be left out."
+        )
+    return lookup[wanted]
 
 
 def per_line(dataset: Dataset, values: np.ndarray) -> list[dict[str, Any]]:

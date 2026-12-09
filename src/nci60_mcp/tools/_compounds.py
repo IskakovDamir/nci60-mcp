@@ -14,6 +14,7 @@ from nci60_mcp.tools._common import (
     ClinicalStatus,
     choice,
     compound_label,
+    find_cell_line,
     find_compound,
     normalise_nsc,
     per_line,
@@ -106,7 +107,7 @@ def search_compounds(
 
 
 @mcp.tool()
-def get_drug_activity(nsc: str | int) -> dict[str, Any]:
+def get_drug_activity(nsc: str | int, cell_line: str | None = None) -> dict[str, Any]:
     """Return a compound's activity z-scores across the 60 NCI-60 cell lines, with the most and least sensitive lines.
 
     A higher z-score means the cell line is more sensitive (activity is the GI50 as -log10 molar).
@@ -115,12 +116,15 @@ def get_drug_activity(nsc: str | int) -> dict[str, Any]:
     ----------
     nsc : str | int
         The compound's NSC number, for example 609699 or "NSC 609699" for topotecan.
+    cell_line : str | None
+        Return the value for this cell line only, for example "SF-268", "SF268" or "CNS:SF_268". The line has to be
+        one of the 60; `list_cell_lines` gives their names.
 
     Returns
     -------
     dict
         The compound, the z-score for each cell line with its tissue, the number of lines with data, the five most
-        and least sensitive lines, and the source block.
+        and least sensitive lines, and the source block. With `cell_line`, the z-score for that line alone.
     """
     (drugs,) = require("drug_activity")
     row = find_compound(drugs, nsc)
@@ -128,16 +132,29 @@ def get_drug_activity(nsc: str | int) -> dict[str, Any]:
     lines = per_line(drugs, values)
     measured = [entry for entry in lines if entry["value"] is not None]
     ranked = sorted(measured, key=lambda e: -e["value"])
+    notes = [
+        "Values are z-scores across the cell lines with data, so they compare lines with each other for this "
+        "compound; they are not GI50 concentrations.",
+    ]
+    if cell_line is not None:
+        entry = lines[find_cell_line(drugs.meta["cell_lines"], cell_line)]
+        if entry["value"] is None:
+            notes.append(f"CellMiner has no activity value for this compound in {entry['cell_line']}.")
+        return {
+            "compound": compound_label(drugs, row),
+            "cell_line": entry["cell_line"],
+            "cell_lines_with_data": len(measured),
+            "activity": [entry],
+            "notes": notes,
+            "source": source(drugs),
+        }
     return {
         "compound": compound_label(drugs, row),
         "cell_lines_with_data": len(measured),
         "most_sensitive": ranked[:5],
         "least_sensitive": ranked[-5:][::-1],
         "activity": lines,
-        "notes": [
-            "Values are z-scores across the cell lines with data, so they compare lines with each other for this "
-            "compound; they are not GI50 concentrations.",
-        ],
+        "notes": notes,
         "source": source(drugs),
     }
 

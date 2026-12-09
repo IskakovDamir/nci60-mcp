@@ -20,6 +20,7 @@ from nci60_mcp.tools._common import (
     choice,
     compound_label,
     enumeration,
+    find_cell_line,
     find_compound,
     find_gene_rows,
     per_line,
@@ -62,7 +63,9 @@ def _round(value: float, digits: int = 4) -> float | None:
 
 
 @mcp.tool()
-def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_peptides: bool = False) -> dict[str, Any]:
+def get_molecular_profile(
+    gene: str, dataset: GeneDataset = "transcript", all_peptides: bool = False, cell_line: str | None = None
+) -> dict[str, Any]:
     """Return one gene's values across the NCI-60 cell lines from a CellMiner molecular data set.
 
     Parameters
@@ -75,6 +78,9 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
         100), 'copy_number' (log2 ratio), 'methylation' (beta value) or 'protein_swath' (SWATH log10 peak area).
     all_peptides : bool
         For 'protein_swath', return every peptide of the protein instead of the one CellMiner selected.
+    cell_line : str | None
+        Return the value for this cell line only, for example "SF-268", "SF268" or "CNS:SF_268". The line has to be
+        one of the 60; `list_cell_lines` gives their names.
 
     Returns
     -------
@@ -85,24 +91,35 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
     dataset = choice("dataset", dataset, GENE_DATASETS)
     (data,) = require(dataset)
     rows = find_gene_rows(data, gene, all_peptides=all_peptides)
+    line = None if cell_line is None else find_cell_line(data.meta["cell_lines"], cell_line)
+    notes = several_rows_note(data, gene, rows)
     profiles = []
     for row in rows:
         values = data.values[row]
+        lines = per_line(data, values)
+        if line is not None and lines[line]["value"] is None:
+            notes.append(
+                f"CellMiner's table for {data.spec.title} has no value for {gene.strip().upper()} in "
+                f"{lines[line]['cell_line']}."
+            )
         profiles.append(
             {
                 **row_label(data, row, numbered=len(rows) > 1),
                 "cell_lines_with_data": int((~np.isnan(values)).sum()),
-                "values": per_line(data, values),
+                "values": lines if line is None else [lines[line]],
             }
         )
-    return {
+    answer = {
         "gene": gene.strip().upper(),
         "dataset": dataset,
         "values_mean": data.spec.values,
         "profiles": profiles,
-        "notes": several_rows_note(data, gene, rows),
+        "notes": notes,
         "source": source(data),
     }
+    if line is not None:
+        answer = {"cell_line": data.meta["cell_lines"][line], **answer}
+    return answer
 
 
 @mcp.tool()

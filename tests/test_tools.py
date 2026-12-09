@@ -306,3 +306,34 @@ async def test_unknown_and_missing_arguments_are_named(store):
         assert not fine.is_error
         extra = await client.call_tool("list_cell_lines", {"cell_line": "SF-268"})
         assert extra.is_error and "It takes no arguments." in extra.content[0].text
+
+
+def test_cell_line_filter_accepts_the_common_spellings(store):
+    full = get_drug_activity("900001")
+    index = CELL_LINES.index("CNS:SF-268")
+    for spelling in ("SF-268", "SF268", "CNS:SF_268", "cns:sf-268"):
+        one = get_drug_activity("900001", cell_line=spelling)
+        assert one["cell_line"] == "CNS:SF-268", spelling
+        assert one["activity"] == [full["activity"][index]]
+        assert "most_sensitive" not in one and one["cell_lines_with_data"] == 60
+    # CellMiner's metadata sheet writes these two lines without their suffix.
+    assert get_drug_activity("900001", cell_line="HL-60")["cell_line"] == "LE:HL-60(TB)"
+    assert get_drug_activity("900001", cell_line="LC:A549")["cell_line"] == "LC:A549/ATCC"
+    profile = get_molecular_profile("GENEA", cell_line="SF268")  # GENEA has no value for this line
+    assert profile["cell_line"] == "CNS:SF-268"
+    assert profile["profiles"][0]["values"] == [{"cell_line": "CNS:SF-268", "value": None, "tissue": "Other"}]
+    assert any("no value" in note for note in profile["notes"])
+    assert len(get_molecular_profile("GENEA")["profiles"][0]["values"]) == 60
+
+
+def test_cell_line_outside_the_panel_is_refused(store):
+    with pytest.raises(ToolError, match="'HeLa' is not one of the 60 NCI-60 cell lines"):
+        get_drug_activity("900001", cell_line="HeLa")
+    with pytest.raises(ToolError, match="list_cell_lines"):
+        get_molecular_profile("GENEA", cell_line="XYZ-1")
+
+
+def test_short_cell_line_names_are_unique():
+    from nci60_mcp._tables import cell_line_key
+
+    assert len({cell_line_key(name.partition(":")[2]) for name in CELL_LINES}) == 60
