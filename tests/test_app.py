@@ -17,7 +17,7 @@ def test_one_version_in_the_package_the_registry_file_and_the_cli():
     root = Path(__file__).parent.parent
     declared = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
     registry = json.loads((root / "server.json").read_text())
-    assert declared == registry["version"] == registry["packages"][0]["version"] == "0.1.0"
+    assert declared == registry["version"] == registry["packages"][0]["version"]
     assert nci60_mcp.__version__ == declared
     assert CliRunner().invoke(run_app, ["--version"]).output.strip() == declared
 
