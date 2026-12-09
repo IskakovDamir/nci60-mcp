@@ -1,94 +1,61 @@
 name: Bug report
-description: Report something that is broken or incorrect
+description: Report a wrong number, an error or anything else that is broken
 labels: bug
 body:
   - type: markdown
     attributes:
       value: |
-        **Note**: Please read [this guide](https://matthewrocklin.com/blog/work/2018/02/28/minimal-bug-reports)
-        detailing how to provide the necessary information for us to reproduce your bug. In brief:
-          * Please provide exact steps how to reproduce the bug in a clean Python environment.
-          * In case it's not clear what's causing this bug, please provide the data or the data generation procedure.
-          * Sometimes it is not possible to share the data, but usually it is possible to replicate problems on publicly
-            available datasets or to share a subset of your data.
+        The most useful report is a number that differs from what CellMiner shows. Please give the tool, its arguments,
+        the answer you got, the value you expected and where that value can be seen (for example CellMiner's Pattern
+        comparison output for the same compound, or the value in the CellMiner download file).
 
   - type: textarea
     id: report
     attributes:
-      label: Report
-      description: A clear and concise description of what the bug is.
+      label: What happened
+      description: What you did, what you expected and what you got instead.
     validations:
       required: true
 
-  - type: textarea
-    id: versions
+  - type: input
+    id: version
     attributes:
-      label: Versions
-      description: |
-        Which version of packages.
+      label: nci60-mcp version
+      description: The output of `nci60-mcp --version`.
+      placeholder: "0.1.0"
+    validations:
+      required: true
 
-        Please install `session-info2`, run the following command in a notebook,
-        click the “Copy as Markdown” button, then paste the results into the text box below.
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: The output of `python --version`, and your operating system.
+      placeholder: "Python 3.12.7 on macOS 15"
+    validations:
+      required: true
 
-        ```python
-        In[1]: import session_info2; session_info2.session_info(dependencies=True)
-        ```
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      description: The tool or the command that gave the problem.
+      placeholder: "correlate_drug_gene"
 
-        Alternatively, run this in a console:
-
-        ```python
-        >>> import session_info2; print(session_info2.session_info(dependencies=True)._repr_mimebundle_()["text/markdown"])
-        ```
-      render: python
+  - type: textarea
+    id: arguments
+    attributes:
+      label: Arguments
+      description: The arguments of the tool call, as JSON if you have them.
+      render: json
       placeholder: |
-        anndata	0.11.3
-        ----	----
-        charset-normalizer	3.4.1
-        coverage	7.7.0
-        psutil	7.0.0
-        dask	2024.7.1
-        jaraco.context	5.3.0
-        numcodecs	0.15.1
-        jaraco.functools	4.0.1
-        Jinja2	3.1.6
-        sphinxcontrib-jsmath	1.0.1
-        sphinxcontrib-htmlhelp	2.1.0
-        toolz	1.0.0
-        session-info2	0.1.2
-        PyYAML	6.0.2
-        llvmlite	0.44.0
-        scipy	1.15.2
-        pandas	2.2.3
-        sphinxcontrib-devhelp	2.0.0
-        h5py	3.13.0
-        tblib	3.0.0
-        setuptools-scm	8.2.0
-        more-itertools	10.3.0
-        msgpack	1.1.0
-        sparse	0.15.5
-        wrapt	1.17.2
-        jaraco.collections	5.1.0
-        numba	0.61.0
-        pyarrow	19.0.1
-        pytz	2025.1
-        MarkupSafe	3.0.2
-        crc32c	2.7.1
-        sphinxcontrib-qthelp	2.0.0
-        sphinxcontrib-serializinghtml	2.0.0
-        zarr	2.18.4
-        asciitree	0.3.3
-        six	1.17.0
-        sphinxcontrib-applehelp	2.0.0
-        numpy	2.1.3
-        cloudpickle	3.1.1
-        sphinxcontrib-bibtex	2.6.3
-        natsort	8.4.0
-        jaraco.text	3.12.1
-        setuptools	76.1.0
-        Deprecated	1.2.18
-        packaging	24.2
-        python-dateutil	2.9.0.post0
-        ----	----
-        Python	3.13.2 | packaged by conda-forge | (main, Feb 17 2025, 14:10:22) [GCC 13.3.0]
-        OS	Linux-6.11.0-109019-tuxedo-x86_64-with-glibc2.39
-        Updated	2025-03-18 15:47
+        {"nsc": "609699", "gene": "SLFN11", "dataset": "transcript"}
+
+  - type: textarea
+    id: answer
+    attributes:
+      label: Answer
+      description: >-
+        The answer of the tool, or the full text of the error. Please include the `source` block, since it names the
+        CellMiner version and the date of the files on your machine.
+      render: json
