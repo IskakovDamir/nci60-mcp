@@ -70,7 +70,7 @@ The example results come from CellMiner 2.16 (files dated 10-28-2026), computed 
 | `list_cell_lines` | The 60 cell lines with tissue of origin, histology, age, sex, p53 status, ploidy and doubling time, plus CellMiner's notes | `list_cell_lines()` |
 | `dataset_status` | Which data sets are on this machine, their CellMiner version and file date, and any download in progress | `dataset_status()` |
 
-The molecular data sets are `transcript` (5-platform microarray z-scores, the default), `rnaseq` (log2 FPKM + 1), `exome_variants` (percent probability of a protein-function-affecting variant), `copy_number` (log2 ratio to normal DNA), `methylation` (450K beta values, gene average) and `protein_swath` (SWATH log10 peak area).
+The molecular data sets are `transcript` (5-platform microarray z-scores, the default), `rnaseq` (log2 FPKM + 1), `exome_variants` (CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, 0 to 100), `copy_number` (log2 ratio to normal DNA), `methylation` (450K beta values, gene average) and `protein_swath` (SWATH log10 peak area).
 
 ### How the numbers are computed
 
@@ -78,7 +78,7 @@ The molecular data sets are `transcript` (5-platform microarray z-scores, the de
 - Correlations use the cell lines where both values exist, and the answer gives that number as n. A cell line with a missing value is left out. CellMiner's web tool does the same for compound activity, transcript and methylation values and counts a missing copy number or SWATH value as 0, so its r differs from this server's for copy number genes with missing values and for all SWATH proteins (see Validation). P-values are two-sided from the t distribution with n - 2 degrees of freedom, as `scipy.stats.pearsonr` computes them, and the test suite checks the server against scipy.
 - `top_correlates` tests every gene (or compound) with at least `min_lines` paired lines (30 by default) and adjusts p-values with the Benjamini-Hochberg procedure over all features tested in that call. With about 26,000 genes, read the q-values.
 - For SWATH protein data, each protein is represented by the peptide CellMiner selected as best unless you ask for all peptides.
-- In the exome data CellMiner marks cell lines without a protein-function-affecting variant with "-"; the server reads those as 0.
+- The exome value is CellMiner's summed variant percentage for the gene. CellMiner's page on [Genetic variant summation](https://discover.nci.nih.gov/cellminer/html/variant_summation.html) (read on 2026-12-09) says it is calculated from the percent presence of each variant in the cell line, and that several variants in one gene are combined as 1 - (1 - P1) x (1 - P2) ..., which keeps the value at or below 100. Cells marked "-" in CellMiner's file are read as 0; with that reading the server's correlations match CellMiner's Pattern comparison for every gene.
 
 ## Evaluation
 

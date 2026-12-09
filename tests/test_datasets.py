@@ -112,3 +112,10 @@ def test_status_lists_ready_datasets(store):
     status = status_dict(store)
     assert status["datasets"]["drug_activity"]["ready"] is True
     assert status["datasets"]["drug_activity"]["version"] == "9.99"
+
+
+def test_exome_value_is_described_as_cellminers_variant_percentage():
+    text = DATASETS["exome_variants"].values
+    assert "summed variant percentage" in text and "percent presence of each variant" in text
+    assert "https://discover.nci.nih.gov/cellminer/html/variant_summation.html" in text
+    assert "probability that the gene carries" not in text

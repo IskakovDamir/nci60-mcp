@@ -85,8 +85,12 @@ DATASETS: dict[str, DatasetSpec] = {
             "nci60_DNA__Exome_Seq_Protein_function_affecting.zip",
             "gene",
             "DNA: Exome Seq, protein function affecting variants",
-            "percent probability that the gene carries at least one protein-function-affecting variant (0 to 100); "
-            "cells marked '-' in CellMiner's file (no such variant found) are read as 0",
+            "CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, from 0 "
+            "to 100 (the file calls it 'Summation of variants'). CellMiner's page on Genetic variant summation "
+            "(https://discover.nci.nih.gov/cellminer/html/variant_summation.html) says the gene value is calculated "
+            "from the percent presence of each variant in the cell line, and that several variants in one gene are "
+            "combined as 1 - (1 - P1) x (1 - P2) ..., which keeps the value at or below 100. Cells marked '-' in "
+            "CellMiner's file are read as 0",
             missing_as_zero=True,
         ),
         DatasetSpec(

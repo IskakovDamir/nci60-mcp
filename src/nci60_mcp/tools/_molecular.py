@@ -63,8 +63,8 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
         HUGO gene symbol, for example "SLFN11".
     dataset : str
         'transcript' (5-platform microarray z-scores, default), 'rnaseq' (log2 FPKM + 1), 'exome_variants'
-        (percent probability of a protein-function-affecting variant), 'copy_number' (log2 ratio), 'methylation'
-        (beta value) or 'protein_swath' (SWATH log10 peak area).
+        (CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, 0 to
+        100), 'copy_number' (log2 ratio), 'methylation' (beta value) or 'protein_swath' (SWATH log10 peak area).
     all_peptides : bool
         For 'protein_swath', return every peptide of the protein instead of the one CellMiner selected.
 
