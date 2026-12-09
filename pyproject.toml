@@ -4,7 +4,7 @@ requires = [ "hatchling" ]
 
 [project]
 name = "nci60-mcp"
-version = "0.0.1"
+version = "0.1.0"
 description = "MCP server for NCI-60 drug activity, molecular profiles and drug-gene correlations from the NCI CellMiner database"
 readme = "README.md"
 license = { file = "LICENSE" }

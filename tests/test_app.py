@@ -5,6 +5,23 @@ def test_package_has_version():
     assert nci60_mcp.__version__ is not None
 
 
+def test_one_version_in_the_package_the_registry_file_and_the_cli():
+    import json
+    import tomllib
+    from pathlib import Path
+
+    from click.testing import CliRunner
+
+    from nci60_mcp.main import run_app
+
+    root = Path(__file__).parent.parent
+    declared = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    registry = json.loads((root / "server.json").read_text())
+    assert declared == registry["version"] == registry["packages"][0]["version"] == "0.1.0"
+    assert nci60_mcp.__version__ == declared
+    assert CliRunner().invoke(run_app, ["--version"]).output.strip() == declared
+
+
 def test_cli_download_and_status(monkeypatch, cellminer):
     from click.testing import CliRunner
 
