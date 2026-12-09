@@ -140,7 +140,7 @@ def get_molecular_profile(
     answer = {
         "gene": gene.strip().upper(),
         "dataset": dataset,
-        "values_mean": data.spec.values,
+        "value_description": data.spec.values,
         "profiles": profiles,
         "notes": notes,
         "source": source(data),

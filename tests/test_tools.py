@@ -81,7 +81,9 @@ def test_unknown_or_malformed_nsc(store):
 
 
 def test_get_molecular_profile_and_peptides(store):
-    profile = get_molecular_profile("genea")["profiles"][0]
+    answer = get_molecular_profile("genea")
+    assert answer["value_description"].startswith("z-score of transcript level") and "values_mean" not in answer
+    profile = answer["profiles"][0]
     assert profile["gene"] == "GENEA" and profile["cell_lines_with_data"] == 59
     assert profile["values"][5]["value"] is None
     exome = get_molecular_profile("VARC", dataset="exome_variants")["profiles"][0]
