@@ -5,6 +5,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from scipy import stats
 
 import nci60_mcp
+from nci60_mcp._datasets import DATASETS
 from nci60_mcp.tools import (
     correlate_drug_gene,
     dataset_status,
@@ -16,7 +17,7 @@ from nci60_mcp.tools import (
     top_correlates,
 )
 
-from .synthetic import CELL_LINES, DRUG_A, DRUG_B, GENE_A
+from .synthetic import CELL_LINES, DRUG_A, DRUG_B, GENE_A, dataset_zip, gene_workbook
 
 
 def _assert_source(result, *datasets):
@@ -337,3 +338,31 @@ def test_short_cell_line_names_are_unique():
     from nci60_mcp._tables import cell_line_key
 
     assert len({cell_line_key(name.partition(":")[2]) for name in CELL_LINES}) == 60
+
+
+def _install_transcript_with_reversed_columns(store, tmp_path):
+    reverse = list(range(59, -1, -1))
+    build = lambda path: gene_workbook(path, "RNA: 5 Platform Gene Transcript", order=reverse)
+    archive = dataset_zip(tmp_path / "reversed.zip", "RNA__5_Platform.xls", build)
+    store.install("transcript", archive, source={"url": DATASETS["transcript"].url, "downloaded_at": "2030-01-02"})
+    assert store.load("transcript").meta["cell_lines"] == CELL_LINES[::-1]
+
+
+def test_correlations_pair_cell_lines_by_name_when_two_files_order_them_differently(store, tmp_path):
+    one = correlate_drug_gene("900001", "GENEA")["correlations"][0]
+    genes = top_correlates(nsc="900001")["results"]
+    compounds = top_correlates(gene="GENEA")["results"]
+    _install_transcript_with_reversed_columns(store, tmp_path)
+    assert correlate_drug_gene("900001", "GENEA")["correlations"][0] == one
+    assert top_correlates(nsc="900001")["results"] == genes
+    assert top_correlates(gene="GENEA")["results"] == compounds
+    profile = get_molecular_profile("GENEA", cell_line="SF-268")
+    assert profile["profiles"][0]["values"][0]["value"] is None  # still the line without a value
+
+
+def test_correlation_is_refused_when_the_two_files_hold_different_cell_lines(store):
+    store.load("transcript").meta["cell_lines"][0] = "XX:OTHER"
+    with pytest.raises(ToolError, match="cannot be paired"):
+        correlate_drug_gene("900001", "GENEA")
+    with pytest.raises(ToolError, match="XX:OTHER"):
+        top_correlates(nsc="900001")

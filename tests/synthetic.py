@@ -100,18 +100,27 @@ def drug_workbook(path: Path) -> None:
     _write_xlsx(path, rows, ["Footnotes:", "a Compound activity z scores"])
 
 
-def gene_workbook(path: Path, title: str, missing_token: str = "-", pmid: str = "12345678") -> None:
+def gene_workbook(
+    path: Path, title: str, missing_token: str = "-", pmid: str = "12345678", order: list[int] | None = None
+) -> None:
+    """Write a gene table. ``order`` gives the positions of CELL_LINES in the order of the file's columns."""
+    order = list(range(60)) if order is None else order
+
+    def columns(values: list[object]) -> list[object]:
+        return [values[i] for i in order]
+
     rows = _preamble(title)
     rows.append(["", "", "", "", "", "", "Values c"])
-    rows.append(["Gene name d", "Entrez gene id e", "Chromosome f", "Start f", "End f", "Cytoband f", *CELL_LINES])
-    rows.append(["GENEA", 101.0, "1", 100.0, 200.0, "1p36", *_fmt(GENE_A, {5: missing_token})])
-    rows.append(["GENEB", 102.0, "2", 300.0, 400.0, "2q11", *_fmt(GENE_B)])
     rows.append(
-        ["GENEC", 103.0, "X", -1.0, -1.0, "Xq28", *_fmt(np.zeros(60), dict.fromkeys(range(0, 60, 2), missing_token))]
+        ["Gene name d", "Entrez gene id e", "Chromosome f", "Start f", "End f", "Cytoband f", *columns(CELL_LINES)]
     )
-    rows.append(["GENED", 104.0, "3", 500.0, 600.0, "3p21", *_fmt(GENE_D1)])
-    rows.append(["GENED", 104.0, "3", 500.0, 600.0, "3p21", *_fmt(GENE_D2)])
-    rows.append(["-", 0.0, "Un", -1.0, -1.0, "-", *_fmt(UNNAMED)])
+    rows.append(["GENEA", 101.0, "1", 100.0, 200.0, "1p36", *columns(_fmt(GENE_A, {5: missing_token}))])
+    rows.append(["GENEB", 102.0, "2", 300.0, 400.0, "2q11", *columns(_fmt(GENE_B))])
+    half_missing = _fmt(np.zeros(60), dict.fromkeys(range(0, 60, 2), missing_token))
+    rows.append(["GENEC", 103.0, "X", -1.0, -1.0, "Xq28", *columns(half_missing)])
+    rows.append(["GENED", 104.0, "3", 500.0, 600.0, "3p21", *columns(_fmt(GENE_D1))])
+    rows.append(["GENED", 104.0, "3", 500.0, 600.0, "3p21", *columns(_fmt(GENE_D2))])
+    rows.append(["-", 0.0, "Un", -1.0, -1.0, "-", *columns(_fmt(UNNAMED))])
     _write_xls(path, rows, ["Footnotes:", f"PMID: {pmid}", "a platform"])
 
 

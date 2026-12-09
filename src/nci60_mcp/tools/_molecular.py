@@ -8,7 +8,9 @@ from typing import Any
 import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
 
+from nci60_mcp._datasets import Dataset
 from nci60_mcp._stats import bh_q_values, correlate_rows, p_values
+from nci60_mcp._tables import cell_line_key
 from nci60_mcp.mcp import mcp
 from nci60_mcp.tools._common import (
     CLINICAL_STATUSES,
@@ -56,6 +58,26 @@ def _zero_rule_note(dataset: str, lines_left_out: int | None = None) -> list[str
         f"as 0 and this server leaves a cell line with a missing value out of the correlation, so {subject} the two "
         "values of r can differ. The measured agreement is in docs/acceptance.md of the nci60-mcp repository."
     ]
+
+
+def _in_activity_order(drugs: Dataset, data: Dataset) -> np.ndarray:
+    """Return the molecular values with their columns in the cell line order of the compound activity table.
+
+    The two tables come from different CellMiner files. Their cell lines are matched by name, so a line is always
+    paired with itself, whatever the order of the columns in each file.
+    """
+    wanted, found = drugs.meta["cell_lines"], data.meta["cell_lines"]
+    if wanted == found:
+        return data.values
+    position = {cell_line_key(name): index for index, name in enumerate(found)}
+    keys = [cell_line_key(name) for name in wanted]
+    if len(position) != len(found) or sorted(position) != sorted(keys):
+        unmatched = sorted(set(wanted) ^ set(found))
+        raise ToolError(
+            f"The cell lines of {data.spec.title} and of the compound activity data differ ({unmatched}), so their "
+            "values cannot be paired. Download both data sets again with `nci60-mcp download --all --force`."
+        )
+    return data.values[:, [position[key] for key in keys]]
 
 
 def _round(value: float, digits: int = 4) -> float | None:
@@ -152,7 +174,8 @@ def correlate_drug_gene(
     drugs, data = require("drug_activity", dataset)
     drug_row = find_compound(drugs, nsc)
     gene_rows = find_gene_rows(data, gene)
-    r, n = correlate_rows(drugs.values[drug_row], data.values[gene_rows], method)
+    activity, values = drugs.values[drug_row], _in_activity_order(drugs, data)
+    r, n = correlate_rows(activity, values[gene_rows], method)
     p = p_values(r, n)
     results = [
         {
@@ -163,8 +186,7 @@ def correlate_drug_gene(
         }
         for i, row in enumerate(gene_rows)
     ]
-    activity = drugs.values[drug_row]
-    left_out = max(int((np.isnan(data.values[row]) & ~np.isnan(activity)).sum()) for row in gene_rows)
+    left_out = max(int((np.isnan(values[row]) & ~np.isnan(activity)).sum()) for row in gene_rows)
     notes = [*CORRELATION_NOTES, *several_rows_note(data, gene, gene_rows), *_zero_rule_note(dataset, left_out)]
     if any(res["r"] is None for res in results):
         notes.append("r is missing where fewer than three lines have both values or one profile is constant.")
@@ -231,6 +253,7 @@ def top_correlates(
     direction = choice("direction", direction, DIRECTIONS)
     status = None if clinical_status is None else choice("clinical_status", clinical_status, CLINICAL_STATUSES)
     drugs, data = require("drug_activity", dataset)
+    values = _in_activity_order(drugs, data)
     extra_notes: list[str] = []
     if nsc is not None:
         query_row = find_compound(drugs, nsc)
@@ -254,7 +277,7 @@ def top_correlates(
                 "once. Each row is ranked separately, and `table_row` gives its position among the data rows of "
                 "CellMiner's table, counted from 1."
             )
-        x, candidates, labels = drugs.values[query_row], data.values[keep], "gene"
+        x, candidates, labels = drugs.values[query_row], values[keep], "gene"
         query = {
             "compound": compound_label(drugs, query_row),
             "ranking": f"genes in {dataset}",
@@ -268,7 +291,7 @@ def top_correlates(
                 f"{several_rows_note(data, gene, gene_rows)[0]} This ranking uses the first of them, table_row "
                 f"{gene_row + 1}. correlate_drug_gene reports every row for one compound."
             )
-        x = data.values[gene_row]
+        x = values[gene_row]
         statuses = drugs.column("Clinical status")
         keep = np.array([i for i, s in enumerate(statuses) if status is None or s == status], dtype=int)
         candidates, labels = drugs.values[keep], "compound"
