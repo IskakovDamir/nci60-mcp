@@ -107,7 +107,7 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
 
 @mcp.tool()
 def correlate_drug_gene(
-    nsc: str, gene: str, dataset: GeneDataset = "transcript", method: Method = "pearson"
+    nsc: str | int, gene: str, dataset: GeneDataset = "transcript", method: Method = "pearson"
 ) -> dict[str, Any]:
     """Correlate a compound's activity with a gene's molecular profile across the NCI-60 cell lines.
 
@@ -116,7 +116,7 @@ def correlate_drug_gene(
 
     Parameters
     ----------
-    nsc : str
+    nsc : str | int
         The compound's NSC number.
     gene : str
         HUGO gene symbol.
@@ -163,7 +163,7 @@ def correlate_drug_gene(
 
 @mcp.tool()
 def top_correlates(
-    nsc: str | None = None,
+    nsc: str | int | None = None,
     gene: str | None = None,
     dataset: GeneDataset = "transcript",
     method: Method = "pearson",
@@ -180,7 +180,7 @@ def top_correlates(
 
     Parameters
     ----------
-    nsc : str | None
+    nsc : str | int | None
         Compound NSC number (rank genes).
     gene : str | None
         HUGO gene symbol (rank compounds).

@@ -272,3 +272,20 @@ async def test_enumerations_reach_the_client_and_fail_with_a_plain_message(store
         assert "pydantic" not in bad.content[0].text
         silent = await client.call_tool("search_compounds", {"query": "testa", "clinical_status": "approved"})
         assert silent.is_error and "Valid values: FDA approved, Clinical trial" in silent.content[0].text
+
+
+async def test_nsc_numbers_may_be_integers(store):
+    assert get_drug_activity(900001)["compound"]["name"] == "Testamycin"
+    async with Client(nci60_mcp.mcp) as client:
+        calls = {
+            "get_drug_activity": {"nsc": 900001},
+            "correlate_drug_gene": {"nsc": 900001, "gene": "GENEA"},
+            "top_correlates": {"nsc": 900001},
+            "get_almanac_combination": {"nsc_a": 900001, "nsc_b": 900002},
+            "search_compounds": {"query": 900001},
+        }
+        for name, arguments in calls.items():
+            result = await client.call_tool(name, arguments)
+            assert not result.is_error, (name, result.content[0].text)
+        found = await client.call_tool("search_compounds", {"query": 900001})
+        assert found.structured_content["compounds"][0]["nsc"] == "900001"

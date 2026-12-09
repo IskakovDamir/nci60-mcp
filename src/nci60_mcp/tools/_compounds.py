@@ -27,13 +27,15 @@ def _as_count(value: Any) -> int:
 
 
 @mcp.tool()
-def search_compounds(query: str, limit: int = 20, clinical_status: ClinicalStatus | None = None) -> dict[str, Any]:
+def search_compounds(
+    query: str | int, limit: int = 20, clinical_status: ClinicalStatus | None = None
+) -> dict[str, Any]:
     """Find NCI-60 compounds by NSC number, name or mechanism of action code, among those with activity z-scores.
 
     Parameters
     ----------
-    query : str
-        An NSC number ("609699" or "NSC 609699"), part of a name ("topotecan") or a mechanism code ("TOP1",
+    query : str | int
+        An NSC number (609699, "609699" or "NSC 609699"), part of a name ("topotecan") or a mechanism code ("TOP1",
         "EGFR").
     limit : int
         Number of compounds to return, 1 to 100.
@@ -48,7 +50,7 @@ def search_compounds(query: str, limit: int = 20, clinical_status: ClinicalStatu
         with the query, names that contain it and mechanism codes; within each group the compound with more
         experiments after quality control comes first.
     """
-    text = query.strip()
+    text = str(query).strip()
     if len(text) < 2:
         raise ToolError("Give at least two characters.")
     if not 1 <= limit <= 100:
@@ -104,15 +106,15 @@ def search_compounds(query: str, limit: int = 20, clinical_status: ClinicalStatu
 
 
 @mcp.tool()
-def get_drug_activity(nsc: str) -> dict[str, Any]:
+def get_drug_activity(nsc: str | int) -> dict[str, Any]:
     """Return a compound's activity z-scores across the 60 NCI-60 cell lines, with the most and least sensitive lines.
 
     A higher z-score means the cell line is more sensitive (activity is the GI50 as -log10 molar).
 
     Parameters
     ----------
-    nsc : str
-        The compound's NSC number, for example "609699" for topotecan.
+    nsc : str | int
+        The compound's NSC number, for example 609699 or "NSC 609699" for topotecan.
 
     Returns
     -------
@@ -141,12 +143,12 @@ def get_drug_activity(nsc: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def get_almanac_combination(nsc_a: str, nsc_b: str) -> dict[str, Any]:
+def get_almanac_combination(nsc_a: str | int, nsc_b: str | int) -> dict[str, Any]:
     """Return NCI-ALMANAC combination scores for a pair of compounds across the NCI-60 cell lines.
 
     Parameters
     ----------
-    nsc_a, nsc_b : str
+    nsc_a, nsc_b : str | int
         The two compounds' NSC numbers, in any order.
 
     Returns
