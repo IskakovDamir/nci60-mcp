@@ -12,6 +12,10 @@ from nci60_mcp.mcp import mcp
 from nci60_mcp.tools._common import compound_label, find_compound, normalise_nsc, per_line, require, source
 
 
+def _as_count(value: Any) -> int:
+    return value if isinstance(value, int) else 0
+
+
 @mcp.tool()
 def search_compounds(query: str, limit: int = 20, clinical_status: str | None = None) -> dict[str, Any]:
     """Find NCI-60 compounds by NSC number, name or mechanism of action code, among those with activity z-scores.
@@ -30,7 +34,9 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
     -------
     dict
         Matching compounds with NSC, name, clinical status, mechanism of action and the number of experiments
-        behind the z-scores, plus the source block.
+        behind the z-scores, plus notes and the source block. An exact NSC match comes first, then names that start
+        with the query, names that contain it and mechanism codes; within each group the compound with more
+        experiments after quality control comes first.
     """
     text = query.strip()
     if len(text) < 2:
@@ -58,12 +64,24 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
             hits.append((1 if name.lower().startswith(lowered) else 2, i))
         elif moa and lowered in {part.strip() for part in re.split(r"[|:,]", moa.lower())}:
             hits.append((3, i))
-    hits.sort(key=lambda h: (h[0], (names[h[1]] or "").lower()))
+    found = [(rank, compound_label(drugs, i)) for rank, i in hits]
+    # Within a relevance rank the entry that rests on more experiments comes first.
+    found.sort(key=lambda f: (f[0], -_as_count(f[1].get("experiments_after_qc")), str(f[1].get("name", "")).lower()))
+    hint = (
+        [
+            "No compound matched. CellMiner's name for a compound can differ from its common name, a compound "
+            "without an experiment that passed CellMiner's quality control is absent from the activity data, and "
+            "a search by NSC number is exact."
+        ]
+        if not found
+        else []
+    )
     return {
         "query": text,
-        "matches": len(hits),
-        "compounds": [compound_label(drugs, i) for _, i in hits[:limit]],
+        "matches": len(found),
+        "compounds": [label for _, label in found[:limit]],
         "notes": [
+            *hint,
             f"Searched the {len(nscs):,} compounds that have activity z-scores in CellMiner (compounds whose NCI-60 "
             "experiments pass CellMiner's quality control).",
             "Mechanism of action codes are CellMiner's (for example TOP1 for topoisomerase 1 inhibitors, or "

@@ -47,6 +47,19 @@ def test_search_compounds_matches_every_part_of_a_mechanism_code(store):
     assert search_compounds("EGF")["matches"] == 0  # a part of a code has to match in full
 
 
+def test_search_compounds_puts_the_entry_with_more_experiments_first(store):
+    found = search_compounds("fakeplatin")["compounds"]
+    assert [(c["nsc"], c["experiments_after_qc"]) for c in found] == [("900004", 25), ("900002", 3)]
+    assert len(search_compounds("fakeplatin")["notes"]) == 2
+
+
+def test_search_compounds_explains_an_empty_result(store):
+    result = search_compounds("bortezomib")
+    assert result["matches"] == 0 and result["compounds"] == []
+    hint = result["notes"][0]
+    assert "can differ from its common name" in hint and "quality control" in hint and "NSC number is exact" in hint
+
+
 def test_get_drug_activity_orders_lines_by_sensitivity(store):
     result = get_drug_activity("NSC 900001")
     assert result["compound"]["name"] == "Testamycin"
