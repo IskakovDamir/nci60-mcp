@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Literal
 
 import numpy as np
-from scipy import special, stats
+
+# scipy is imported inside the two functions that use it. Importing scipy.stats and scipy.special when the server
+# starts more than doubled its start-up time (about 0.8 s against 0.3 s, measured on 2026-12-09).
 
 Method = Literal["pearson", "spearman"]
 
@@ -37,6 +39,8 @@ def correlate_rows(x: np.ndarray, rows: np.ndarray, method: Method = "pearson") 
         return _pearson_rows(x, rows)
     if method != "spearman":
         raise ValueError(f"Unknown method {method!r}.")
+    from scipy import stats
+
     r = np.full(rows.shape[0], np.nan)
     n = np.zeros(rows.shape[0], dtype=int)
     for i, row in enumerate(rows):
@@ -51,6 +55,8 @@ def correlate_rows(x: np.ndarray, rows: np.ndarray, method: Method = "pearson") 
 
 def p_values(r: np.ndarray, n: np.ndarray) -> np.ndarray:
     """Two-sided p-values for correlation coefficients from the t distribution with n - 2 degrees of freedom."""
+    from scipy import special
+
     r = np.asarray(r, dtype=float)
     df = np.asarray(n, dtype=float) - 2
     with np.errstate(divide="ignore", invalid="ignore"):

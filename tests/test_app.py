@@ -56,3 +56,13 @@ def test_cli_download_reports_a_held_lock_without_a_traceback(isolated_cache):
     result = CliRunner().invoke(run_app, ["download", "--all"])
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
     assert "Error: Another process" in result.output and "Traceback" not in result.output
+
+
+def test_importing_the_package_does_not_import_scipy():
+    import subprocess
+    import sys
+
+    code = "import sys, nci60_mcp; print(sorted(m for m in sys.modules if m.split('.')[0] == 'scipy')[:3])"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "[]"
+
