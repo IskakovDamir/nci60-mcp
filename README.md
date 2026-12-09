@@ -4,7 +4,7 @@
 
 An MCP server that gives AI agents the NCI-60 cancer cell line panel as published by NCI's CellMiner database: compound activity across the 60 cell lines, molecular profiles of genes (transcript expression, RNA-seq, exome variants, copy number, methylation and SWATH protein), correlations between compound activity and those profiles, and NCI-ALMANAC drug combination scores.
 
-The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every response carries a `source` block with the CellMiner version and file date of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
+The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every answer that is not an error message carries a `source` block with the CellMiner version, file date and download time of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
 
 Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. For transcript, RNA-seq and exome variant data its correlations match CellMiner's own Pattern comparison tool for every gene against three compounds, within the tolerance of 0.005 that was fixed before the first comparison. For methylation 94 % of genes are within that tolerance. For copy number and SWATH protein data the two differ wherever a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out. The full table is in [docs/acceptance.md](docs/acceptance.md).
 
@@ -20,7 +20,7 @@ With [uv](https://docs.astral.sh/uv/):
 uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp download --all
 ```
 
-This downloads the eight data sets the server uses (about 57 MB of ZIP files, about 24 MB after parsing) into your user cache folder. CellMiner's server is slow: on 2026-12-08 the full download took 8.5 minutes, about 110 KB/s. If you skip this step, a tool that needs a missing data set starts downloading it in the background and asks the agent to try again shortly; set `NCI60_MCP_AUTO_DOWNLOAD=0` to turn that off.
+This downloads the eight data sets the server uses into your user cache folder and parses them. For CellMiner 2.16 the ZIP files take 56.5 MB and the parsed data 25.1 MB. The ZIP files stay in the cache, in its `raw` folder, so the cache takes about 82 MB in all; the server reads only the `parsed` folder once a data set is parsed. CellMiner's server is slow: on 2026-12-08 the full download took 8.5 minutes, about 110 KB/s. If you skip this step, a tool that needs a missing data set starts downloading it in the background and asks the agent to try again shortly; set `NCI60_MCP_AUTO_DOWNLOAD=0` to turn that off.
 
 With pip, in a virtual environment with Python 3.11 or newer:
 
@@ -30,7 +30,7 @@ nci60-mcp download --all
 nci60-mcp
 ```
 
-`nci60-mcp` alone runs the server over stdio, and `nci60-mcp --transport streamable-http --port 8000` serves it over HTTP on 127.0.0.1. `nci60-mcp status` lists the data sets on your machine with their CellMiner version, and `nci60-mcp download drug_activity transcript` fetches only the ones you name.
+`nci60-mcp` alone runs the server over stdio, and `nci60-mcp --transport streamable-http --port 8000` serves it over HTTP on 127.0.0.1. `nci60-mcp status` lists the data sets on your machine with their CellMiner version, `nci60-mcp download drug_activity transcript` fetches only the ones you name, and `nci60-mcp -h` lists every option. If a session ends while it is downloading, the next download takes over its lock file and starts that data set again (on Windows, after 15 minutes without progress).
 
 ## Connect it to a client
 
@@ -57,28 +57,48 @@ Cursor: put the same `mcpServers` block as for Claude Desktop into `.cursor/mcp.
 
 ## Tools
 
-The example results come from CellMiner 2.16 (files dated 10-28-2026), computed on 2026-12-08.
+The example results come from CellMiner 2.16 (files dated 10-28-2026), computed on 2026-12-09.
 
 | Tool | What it returns | Example call |
 |---|---|---|
-| `search_compounds` | Compounds by NSC number, name or mechanism-of-action code, with clinical status and the number of experiments behind the z-scores | `search_compounds(query="topotecan")` finds NSC 609699 (19 of 20 experiments pass quality control) |
-| `get_drug_activity` | A compound's activity z-scores for every cell line, with tissue, and the most and least sensitive lines | `get_drug_activity(nsc="609699")` |
-| `get_molecular_profile` | One gene's values across the panel from one molecular data set | `get_molecular_profile(gene="SLFN11", dataset="transcript")` |
+| `search_compounds` | Compounds by NSC number, name or mechanism-of-action code, with clinical status and the number of experiments behind the z-scores. Within a group of equally good matches the compound with more experiments after quality control comes first | `search_compounds(query="topotecan")` puts NSC 609699 first (19 of 20 experiments pass quality control), and `search_compounds(query="EGFR")` finds 40 compounds |
+| `get_drug_activity` | A compound's activity z-scores for every cell line, with tissue, and the most and least sensitive lines; with `cell_line`, the value for one line | `get_drug_activity(nsc=609699, cell_line="SF-268")` gives z = 0.96 for topotecan in CNS:SF-268 |
+| `get_molecular_profile` | One gene's values across the panel from one molecular data set; with `cell_line`, the value for one line | `get_molecular_profile(gene="SLFN11", dataset="transcript")` |
 | `correlate_drug_gene` | Pearson or Spearman correlation between a compound's activity and a gene's profile, with n and a p-value | `correlate_drug_gene(nsc="609699", gene="SLFN11")` gives r = 0.7762, n = 60 |
 | `top_correlates` | The genes most correlated with a compound, or the compounds most correlated with a gene, with p-values and Benjamini-Hochberg q-values | `top_correlates(nsc="125973", direction="negative", limit=3)` puts ABCB1 first for paclitaxel (r = -0.659) |
-| `get_almanac_combination` | NCI-ALMANAC ComboScores for a pair of compounds across the cell lines | `get_almanac_combination(nsc_a="740", nsc_b="752")` (methotrexate and thioguanine) |
+| `get_almanac_combination` | NCI-ALMANAC ComboScores for a pair of compounds across the cell lines, one record for each row of CellMiner's file that holds the pair | `get_almanac_combination(nsc_a="740", nsc_b="752")` (methotrexate and thioguanine, one record) |
 | `list_cell_lines` | The 60 cell lines with tissue of origin, histology, age, sex, p53 status, ploidy and doubling time, plus CellMiner's notes | `list_cell_lines()` |
 | `dataset_status` | Which data sets are on this machine, their CellMiner version and file date, and any download in progress | `dataset_status()` |
 
-The molecular data sets are `transcript` (5-platform microarray z-scores, the default), `rnaseq` (log2 FPKM + 1), `exome_variants` (CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, 0 to 100), `copy_number` (log2 ratio to normal DNA), `methylation` (450K beta values, gene average) and `protein_swath` (SWATH log10 peak area).
+The molecular data sets, with the number of genes each holds in CellMiner 2.16:
+
+| `dataset` | Values | Genes |
+|---|---|---|
+| `transcript` (the default) | z-scores averaged over five microarray platforms | 26,178 |
+| `rnaseq` | log2(FPKM + 1) | 23,808 |
+| `exome_variants` | CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, 0 to 100 | 9,307 |
+| `copy_number` | log2 ratio to normal DNA | 23,222 |
+| `methylation` | 450K beta values, gene average | 17,552 |
+| `protein_swath` | SWATH log10 peak area | 3,162 |
+
+### Arguments
+
+- An NSC number can be an integer or text (`609699`, `"609699"`, `"NSC 609699"`).
+- A cell line can be written with or without its tissue prefix and punctuation (`"SF-268"`, `"SF268"`, `"CNS:SF_268"`). A line outside the 60 gets an error that points to `list_cell_lines`.
+- `dataset`, `method` (`pearson` or `spearman`), `direction` (`both`, `positive` or `negative`) and `clinical_status` (`FDA approved` or `Clinical trial`) are enumerations. A value outside the list gets an error that names the valid values, and so does a call with an argument name the tool does not have.
+- A search that finds nothing says so and reminds you that CellMiner's name for a compound can differ from its common name (bortezomib, which the NCI Drug Dictionary lists as NSC 681239, appears in CellMiner as "Proscript boronic acid"), that a compound without an experiment that passed CellMiner's quality control is absent, and that a search by NSC number is exact.
 
 ### How the numbers are computed
 
 - Compound activity is CellMiner's z-score of the GI50 expressed as -log10 molar, averaged over the experiments that pass CellMiner's quality control. A higher z-score means the cell line is more sensitive, so a positive correlation with a gene means lines with higher values of the gene tend to be more sensitive.
-- Correlations use the cell lines where both values exist, and the answer gives that number as n. A cell line with a missing value is left out. CellMiner's web tool does the same for compound activity, transcript and methylation values and counts a missing copy number or SWATH value as 0, so its r differs from this server's for copy number genes with missing values and for all SWATH proteins (see Validation). P-values are two-sided from the t distribution with n - 2 degrees of freedom, as `scipy.stats.pearsonr` computes them, and the test suite checks the server against scipy.
-- `top_correlates` tests every gene (or compound) with at least `min_lines` paired lines (30 by default) and adjusts p-values with the Benjamini-Hochberg procedure over all features tested in that call. With about 26,000 genes, read the q-values.
-- For SWATH protein data, each protein is represented by the peptide CellMiner selected as best unless you ask for all peptides.
+- Correlations use the cell lines where both values exist, and the answer gives that number as n. A cell line with a missing value is left out. CellMiner's web tool does the same for compound activity, transcript and methylation values and counts a missing copy number or SWATH value as 0, so its r differs from this server's for copy number genes with missing values and for all SWATH proteins (see Validation). The two tables are paired by cell line name.
+- P-values are two-sided from the t distribution with n - 2 degrees of freedom, as `scipy.stats.pearsonr` computes them, and the test suite checks the server against scipy.
+- `top_correlates` tests every gene (or compound) with at least `min_lines` paired lines (30 by default) and adjusts p-values with the Benjamini-Hochberg procedure over all features tested in that call. A ranking of genes tests thousands of them, so read the q-values.
 - The exome value is CellMiner's summed variant percentage for the gene. CellMiner's page on [Genetic variant summation](https://discover.nci.nih.gov/cellminer/html/variant_summation.html) (read on 2026-12-09) says it is calculated from the percent presence of each variant in the cell line, and that several variants in one gene are combined as 1 - (1 - P1) x (1 - P2) ..., which keeps the value at or below 100. Cells marked "-" in CellMiner's file are read as 0; with that reading the server's correlations match CellMiner's Pattern comparison for every gene.
+- In the exome data 6,885 of the 9,307 genes have a variant in one or two cell lines, and a correlation with such a gene rests on those one or two values. Exome answers therefore give `variant_lines`, the number of cell lines used that carry a variant, and `top_correlates` on exome data tests a gene only when at least `min_variant_lines` lines carry one (3 by default, which leaves 2,422 genes for a compound with values in all 60 lines). P-values are unreliable for genes with few variant lines.
+- For SWATH protein data each row is a peptide precursor that CellMiner selected as best for a protein. In CellMiner 2.16 all 3,171 rows of the file are marked as selected, so `all_peptides=True` returns the same rows as the default.
+- CellMiner lists a few genes more than once: UBE3A in methylation, 10 genes in copy number and 4 genes in SWATH (CDKN2A, HLA-A, SEPT1 and TMPO, with one row for each peptide). Every row is reported, with `table_row` (its position among the data rows of CellMiner's table) to tell the rows apart and a note in the answer. Rows without a gene name (168 in copy number, 7 in methylation, 4 in SWATH) are left out of rankings, and the answer gives their number.
+- CellMiner's NCI-ALMANAC file lists 113 of its 5,242 pairs twice, once for each order of the two compounds, with different scores. `get_almanac_combination` returns both rows as separate records in file order.
 
 ## Evaluation
 
@@ -97,7 +117,7 @@ CellMiner asks users to cite:
 - Shankavaram UT, Varma S, Kane D, et al. CellMiner: a relational database and query tool for the NCI-60 cancer cell lines. BMC Genomics. 2009;10:277. doi:10.1186/1471-2164-10-277
 - Reinhold WC, Sunshine M, Liu H, et al. CellMiner: a web-based suite of genomic and pharmacologic tools to explore transcript and drug patterns in the NCI-60 cell line set. Cancer Res. 2012;72(14):3499-3511. doi:10.1158/0008-5472.CAN-12-1370
 
-The `source` block also links the platform paper that CellMiner's file names for each molecular data set (for example the NCI-60 exome paper for `exome_variants`).
+The `source` block also links the platform paper that CellMiner's file names, for the five molecular data sets whose file names one (for example the NCI-60 exome paper for `exome_variants`). The methylation file names none.
 
 ## Caveats and limits
 
@@ -109,7 +129,7 @@ The `source` block also links the platform paper that CellMiner's file names for
 
 ## Validation
 
-`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value is context and not the test. The acceptance test compares the server with CellMiner's own Pattern comparison tool, with a tolerance of 0.005 on r fixed before the comparison. On 2026-12-08 CellMiner gave r = 0.776 for SLFN11 and topotecan, and for topotecan, paclitaxel and cisplatin all 26,178 genes agreed within 0.005 (largest difference 0.0022). CellMiner's tool ran on its database 2.14.1 while the server used the 2.16 files; the compound patterns for these three compounds are the same in both.
+`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value serves as context only. The acceptance test compares the server with CellMiner's own Pattern comparison tool, with a tolerance of 0.005 on r fixed before the comparison. On 2026-12-08 CellMiner gave r = 0.776 for SLFN11 and topotecan, and for topotecan, paclitaxel and cisplatin all 26,178 genes agreed within 0.005 (largest difference 0.0022). CellMiner's tool ran on its database 2.14.1 while the server used the 2.16 files; the compound patterns for these three compounds are the same in both.
 
 The acceptance test covered transcript data. On 2026-12-09 the same comparison was run for the other five molecular data sets, with these results for the three compounds:
 

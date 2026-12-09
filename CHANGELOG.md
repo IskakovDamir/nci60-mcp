@@ -9,3 +9,22 @@ Version 0.1.0 has not been published. The first release waits for the CellMiner 
 - Downloads CellMiner's processed NCI-60 data files (version 2.16 at the time of writing) to the user's cache and parses eight data sets: compound activity, transcript microarrays, RNA-seq, exome variants, copy number, methylation, SWATH protein and NCI-ALMANAC combinations.
 - Tools: `search_compounds`, `get_drug_activity`, `get_molecular_profile`, `correlate_drug_gene`, `top_correlates`, `get_almanac_combination`, `list_cell_lines` and `dataset_status`.
 - Correlations with transcript, RNA-seq and exome variant data match CellMiner's own Pattern comparison for every gene against three compounds within the tolerance of 0.005 fixed in advance. For methylation 94 % of genes are within it. For copy number and SWATH protein data the results differ wherever a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out; the answers for these two data sets say so. `docs/acceptance.md` holds the table for all six data sets.
+
+Changes after an independent audit on 2026-12-09:
+
+- `get_almanac_combination` returns one record for each row of CellMiner's file that holds the pair, in file order, under `records`. CellMiner lists 113 pairs twice, once for each order of the two compounds, with different scores, and the tool used to return only the first row.
+- The exome value is described as CellMiner's summed variant percentage for the gene, with a link to CellMiner's page on Genetic variant summation. It was described as a probability before.
+- `search_compounds` matches every part of a mechanism code such as `PK:EGFR,ERBB2`, puts the compound with more experiments after quality control first within a group of equally good matches, and explains an empty result.
+- A download lock left by a session that ended is taken over by the next download, and its partial files are removed. While another process is downloading, the tools and `nci60-mcp download` say so, and the command line prints a message instead of a traceback.
+- The rows of a gene that CellMiner lists more than once carry `table_row`, and the answer has a note. Rows without a gene name are left out of `top_correlates` rankings, and the answer gives their number as `unnamed_rows_left_out`.
+- An unknown value for `dataset`, `method`, `direction` or `clinical_status` gets an error that lists the valid values. A tool call with an unknown or a missing argument gets an error that lists the tool's arguments. An unknown `clinical_status` used to return no compounds, and a misspelt argument name used to be dropped.
+- NSC numbers can be given as integers.
+- `get_drug_activity` and `get_molecular_profile` take an optional `cell_line`, in any common spelling, and refuse a line outside the 60 with a pointer to `list_cell_lines`.
+- Correlations pair the two tables by cell line name and stop with an error when the tables hold different lines.
+- Exome answers give `variant_lines`, the number of cell lines used that carry a variant, and `top_correlates` on exome data tests a gene only when at least `min_variant_lines` lines carry one (3 by default).
+- `dataset_status` carries the `source` block.
+- The tools carry MCP annotations: all are read-only, and all except `dataset_status` are open-world because they can start a download from CellMiner.
+- The server reports its version in the MCP initialize answer, and it starts faster because scipy is imported when it is first needed.
+- `nci60-mcp -h` shows the help text. The short form `-h` for `--host` is gone.
+- The key `values_mean` of `get_molecular_profile` is now `value_description`.
+- The package version is 0.1.0 in `pyproject.toml`, `nci60-mcp --version` and `server.json`.
