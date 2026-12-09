@@ -124,6 +124,28 @@ def gene_workbook(
     _write_xls(path, rows, ["Footnotes:", f"PMID: {pmid}", "a platform"])
 
 
+# Lines that carry a variant in the invented exome genes: the 12 lines most sensitive to DRUG_A, then 1, 2 and 3 lines.
+EXOME_VARIANT_LINES = {
+    "VARA": [int(i) for i in np.argsort(-DRUG_A)[:12]],
+    "VARB": [int(np.argmax(DRUG_A))],
+    "VARC": [0, 30],
+    "VARD": [1, 20, 40],
+}
+
+
+def exome_workbook(path: Path) -> None:
+    """Write an exome table shaped like CellMiner's: a percentage where a line carries a variant, '-' elsewhere."""
+    rows = _preamble("DNA: Exome Seq/Protein function affecting")
+    rows.append(["", "", "", "", "", "", "Summation of variants c"])
+    rows.append(["Gene name d", "Entrez gene id e", "Chromosome f", "Start f", "End f", "Cytoband f", *CELL_LINES])
+    for number, (gene, lines) in enumerate(EXOME_VARIANT_LINES.items()):
+        values: list[object] = ["-"] * 60
+        for position, line in enumerate(lines):
+            values[line] = 100.0 if position % 2 == 0 else 50.0
+        rows.append([gene, 201.0 + number, "1", 100.0, 200.0, "1p36", *values])
+    _write_xls(path, rows, ["Footnotes:", "PMID: 23856246"])
+
+
 def swath_workbook(path: Path) -> None:
     rows = _preamble("Protein: SWATH (Mass spectrometry)/Protein")
     rows.append(["", "", "", "", "", "", "", "", "", "SWATH values b"])
@@ -195,7 +217,7 @@ def all_zips(folder: Path) -> dict[str, Path]:
         "drug_activity": dataset_zip(folder / "DTP_NCI60_ZSCORE.zip", "DTP_NCI60_ZSCORE.xlsx", drug_workbook, True),
         "transcript": dataset_zip(folder / "t.zip", "RNA__5_Platform.xls", gene("RNA: 5 Platform Gene Transcript")),
         "rnaseq": dataset_zip(folder / "r.zip", "RNA__RNA_seq.xls", gene("RNA: RNA-seq/composite expression", "na")),
-        "exome_variants": dataset_zip(folder / "e.zip", "DNA__Exome.xls", gene("DNA: Exome Seq")),
+        "exome_variants": dataset_zip(folder / "e.zip", "DNA__Exome.xls", exome_workbook),
         "copy_number": dataset_zip(folder / "c.zip", "DNA__aCGH.xls", gene("DNA: Combined aCGH")),
         "methylation": dataset_zip(folder / "m.zip", "DNA__450K.xls", gene("DNA: Illumina 450K methylation")),
         "protein_swath": dataset_zip(folder / "s.zip", "Protein__SWATH.xls", swath_workbook),

@@ -17,7 +17,7 @@ from nci60_mcp.tools import (
     top_correlates,
 )
 
-from .synthetic import CELL_LINES, DRUG_A, DRUG_B, GENE_A, dataset_zip, gene_workbook
+from .synthetic import CELL_LINES, DRUG_A, DRUG_B, EXOME_VARIANT_LINES, GENE_A, dataset_zip, gene_workbook
 
 
 def _assert_source(result, *datasets):
@@ -84,8 +84,8 @@ def test_get_molecular_profile_and_peptides(store):
     profile = get_molecular_profile("genea")["profiles"][0]
     assert profile["gene"] == "GENEA" and profile["cell_lines_with_data"] == 59
     assert profile["values"][5]["value"] is None
-    exome = get_molecular_profile("GENEC", dataset="exome_variants")["profiles"][0]
-    assert exome["values"][0]["value"] == 0.0
+    exome = get_molecular_profile("VARC", dataset="exome_variants")["profiles"][0]
+    assert [v["value"] for v in exome["values"][:3]] == [100.0, 0.0, 0.0]
     swath = get_molecular_profile("GENEA", dataset="protein_swath")
     assert [p["peptide"] for p in swath["profiles"]] == ["1_PEPTIDEA_2"]
     assert len(get_molecular_profile("GENEA", dataset="protein_swath", all_peptides=True)["profiles"]) == 2
@@ -366,3 +366,34 @@ def test_correlation_is_refused_when_the_two_files_hold_different_cell_lines(sto
         correlate_drug_gene("900001", "GENEA")
     with pytest.raises(ToolError, match="XX:OTHER"):
         top_correlates(nsc="900001")
+
+
+def test_exome_answers_count_the_lines_that_carry_a_variant(store):
+    profile = get_molecular_profile("VARA", dataset="exome_variants")["profiles"][0]
+    assert profile["variant_lines"] == 12 and profile["cell_lines_with_data"] == 60
+    one = correlate_drug_gene("900001", "VARB", dataset="exome_variants")
+    assert (one["correlations"][0]["variant_lines"], one["correlations"][0]["n"]) == (1, 60)
+    assert any("variant_lines" in note and "unreliable" in note for note in one["notes"])
+    other = correlate_drug_gene("900001", "GENEA")
+    assert "variant_lines" not in other["correlations"][0]
+    assert not any("variant_lines" in note for note in other["notes"])
+    # Fakeplatin has no value for the fourth cell line; a variant there does not count towards the lines used.
+    in_fourth_line = correlate_drug_gene("900002", "VARA", dataset="exome_variants")["correlations"][0]
+    assert in_fourth_line["variant_lines"] == 12 - (3 in EXOME_VARIANT_LINES["VARA"])
+
+
+def test_exome_rankings_need_a_minimum_number_of_variant_lines(store):
+    ranking = top_correlates(nsc="900001", dataset="exome_variants")
+    assert ranking["min_variant_lines"] == 3
+    assert {r["gene"]: r["variant_lines"] for r in ranking["results"]} == {"VARA": 12, "VARD": 3}
+    assert (ranking["features_tested"], ranking["features_skipped"]) == (2, 2)
+    assert any("min_variant_lines" in note for note in ranking["notes"])
+    everything = top_correlates(nsc="900001", dataset="exome_variants", min_variant_lines=1)
+    assert everything["features_tested"] == 4
+    assert {r["gene"] for r in everything["results"]} == {"VARA", "VARB", "VARC", "VARD"}
+    by_gene = top_correlates(gene="VARA", dataset="exome_variants")
+    assert [r["variant_lines"] for r in by_gene["results"]] == [12] * len(by_gene["results"])
+    assert top_correlates(gene="VARB", dataset="exome_variants")["features_tested"] == 0
+    with pytest.raises(ToolError, match="min_variant_lines must be between 1 and 60"):
+        top_correlates(nsc="900001", dataset="exome_variants", min_variant_lines=0)
+    assert "min_variant_lines" not in top_correlates(nsc="900001")

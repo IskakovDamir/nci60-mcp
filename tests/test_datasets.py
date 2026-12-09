@@ -37,7 +37,8 @@ def test_exome_reads_dashes_as_zero_and_other_sets_as_missing(store):
     exome = store.load("exome_variants")
     rna = store.load("transcript")
     rnaseq = store.load("rnaseq")
-    assert exome.values[0][5] == 0.0
+    assert not np.isnan(exome.values).any()
+    assert (exome.values[1] == 0.0).sum() == 59  # VARB: one line with a variant, 59 cells marked "-"
     assert math.isnan(rna.values[0][5])
     assert math.isnan(rnaseq.values[0][5])
     assert np.allclose(np.delete(rna.values[0], 5), np.delete(GENE_A, 5))

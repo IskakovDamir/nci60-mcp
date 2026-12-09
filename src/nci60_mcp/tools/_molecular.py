@@ -40,6 +40,11 @@ CORRELATION_NOTES = [
     "A positive correlation with drug activity means lines with higher values tend to be more sensitive, since "
     "a higher activity z-score means more sensitive.",
 ]
+EXOME_NOTE = (
+    "In the exome data most genes have a variant in one or two cell lines and 0 in all the others. `variant_lines` "
+    "counts the cell lines used in the correlation that carry a variant. P-values come from the t distribution, "
+    "which assumes roughly normal values, so they are unreliable for a gene with few variant lines."
+)
 # Data sets in which CellMiner's Pattern comparison web tool counts a missing value as 0 (docs/acceptance.md).
 COUNTED_AS_ZERO_BY_CELLMINER = {"copy_number": "copy number", "protein_swath": "SWATH protein"}
 
@@ -108,7 +113,7 @@ def get_molecular_profile(
     -------
     dict
         One profile per matching row, each with the value for every cell line and its tissue, plus notes and the
-        source block. CellMiner lists a few genes more than once; their rows are told apart by `table_row`.
+        source block. Exome profiles also give `variant_lines`, the number of cell lines that carry a variant. CellMiner lists a few genes more than once; their rows are told apart by `table_row`.
     """
     dataset = choice("dataset", dataset, GENE_DATASETS)
     (data,) = require(dataset)
@@ -128,6 +133,7 @@ def get_molecular_profile(
             {
                 **row_label(data, row, numbered=len(rows) > 1),
                 "cell_lines_with_data": int((~np.isnan(values)).sum()),
+                **({"variant_lines": int((values > 0).sum())} if dataset == "exome_variants" else {}),
                 "values": lines if line is None else [lines[line]],
             }
         )
@@ -168,6 +174,7 @@ def correlate_drug_gene(
     -------
     dict
         The compound, the gene row(s) and for each the correlation, n and p-value, plus notes and the source block.
+        For exome data each result also gives `variant_lines`, the number of cell lines used that carry a variant.
     """
     dataset = choice("dataset", dataset, GENE_DATASETS)
     method = choice("method", method, METHODS)
@@ -175,6 +182,7 @@ def correlate_drug_gene(
     drug_row = find_compound(drugs, nsc)
     gene_rows = find_gene_rows(data, gene)
     activity, values = drugs.values[drug_row], _in_activity_order(drugs, data)
+    exome = dataset == "exome_variants"
     r, n = correlate_rows(activity, values[gene_rows], method)
     p = p_values(r, n)
     results = [
@@ -183,11 +191,14 @@ def correlate_drug_gene(
             "r": _round(r[i]),
             "n": int(n[i]),
             "p_value": None if np.isnan(p[i]) else float(f"{p[i]:.3g}"),
+            **({"variant_lines": int(((values[row] > 0) & ~np.isnan(activity)).sum())} if exome else {}),
         }
         for i, row in enumerate(gene_rows)
     ]
     left_out = max(int((np.isnan(values[row]) & ~np.isnan(activity)).sum()) for row in gene_rows)
     notes = [*CORRELATION_NOTES, *several_rows_note(data, gene, gene_rows), *_zero_rule_note(dataset, left_out)]
+    if exome:
+        notes.append(EXOME_NOTE)
     if any(res["r"] is None for res in results):
         notes.append("r is missing where fewer than three lines have both values or one profile is constant.")
     return {
@@ -210,6 +221,7 @@ def top_correlates(
     limit: int = 20,
     min_lines: int = 30,
     clinical_status: ClinicalStatus | None = None,
+    min_variant_lines: int = 3,
 ) -> dict[str, Any]:
     """Rank the genes most correlated with a compound's activity, or the compounds most correlated with a gene.
 
@@ -235,12 +247,16 @@ def top_correlates(
         Minimum number of cell lines with both values, 10 to 60 (default 30).
     clinical_status : str | None
         When ranking compounds, 'FDA approved' or 'Clinical trial' keeps only those (before testing).
+    min_variant_lines : int
+        For 'exome_variants' only: the minimum number of cell lines, among those with both values, that carry a
+        variant of the gene, 1 to 60 (default 3). Most exome genes have a variant in one or two cell lines, and a
+        correlation with such a gene rests on those one or two values.
 
     Returns
     -------
     dict
-        The query, how many features were tested, the ranked results with r, n, p-value and q-value, notes and the
-        source block.
+        The query, how many features were tested, the ranked results with r, n, p-value and q-value (and
+        `variant_lines` for exome data), notes and the source block.
     """
     if (nsc is None) == (gene is None):
         raise ToolError("Give either nsc (to rank genes) or gene (to rank compounds), not both.")
@@ -248,6 +264,8 @@ def top_correlates(
         raise ToolError("limit must be between 1 and 100.")
     if not 10 <= min_lines <= 60:
         raise ToolError("min_lines must be between 10 and 60.")
+    if not 1 <= min_variant_lines <= 60:
+        raise ToolError("min_variant_lines must be between 1 and 60.")
     dataset = choice("dataset", dataset, GENE_DATASETS)
     method = choice("method", method, METHODS)
     direction = choice("direction", direction, DIRECTIONS)
@@ -302,6 +320,11 @@ def top_correlates(
         }
     r, n = correlate_rows(x, candidates, method)
     tested = (n >= min_lines) & ~np.isnan(r)
+    exome = dataset == "exome_variants"
+    if exome:  # count the lines used that carry a variant, and test only genes with enough of them
+        carries = candidates > 0 if labels == "gene" else (x > 0)[None, :]
+        variant_lines = (carries & ~np.isnan(candidates) & ~np.isnan(x)[None, :]).sum(axis=1)
+        tested &= variant_lines >= min_variant_lines
     p = np.where(tested, p_values(r, n), np.nan)
     q = bh_q_values(p)
     order_key = {"both": -np.abs(r), "positive": -r, "negative": r}[direction]
@@ -325,6 +348,7 @@ def top_correlates(
                 "n": int(n[i]),
                 "p_value": float(f"{p[i]:.3g}"),
                 "q_value": float(f"{q[i]:.3g}"),
+                **({"variant_lines": int(variant_lines[i])} if exome else {}),
             }
         )
     return {
@@ -332,6 +356,7 @@ def top_correlates(
         "method": method,
         "direction": direction,
         "min_lines": min_lines,
+        **({"min_variant_lines": min_variant_lines} if exome else {}),
         "features_tested": int(tested.sum()),
         "features_skipped": int((~tested).sum()),
         "results": results,
@@ -340,6 +365,15 @@ def top_correlates(
             "q-values are Benjamini-Hochberg adjusted over all features tested in this call. With tens of thousands "
             "of genes, small p-values are expected by chance; read q-values, not p-values, when screening.",
             "Features were skipped when fewer than min_lines cell lines had both values or a profile was constant.",
+            *(
+                [
+                    "A feature was also skipped when fewer than min_variant_lines of the cell lines used carry a "
+                    "variant of the gene.",
+                    EXOME_NOTE,
+                ]
+                if exome
+                else []
+            ),
             *extra_notes,
             *_zero_rule_note(dataset),
         ],
