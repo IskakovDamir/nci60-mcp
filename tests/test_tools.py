@@ -110,7 +110,7 @@ def test_correlate_drug_gene_matches_scipy(store, method):
 def test_top_correlates_ranks_genes_for_a_compound(store):
     result = top_correlates(nsc="900001", min_lines=30)
     assert result["results"][0]["gene"] == "GENEA"
-    assert result["features_tested"] == 2 and result["features_skipped"] == 1
+    assert result["features_tested"] == 4 and result["features_skipped"] == 1
     assert all(0 <= r["q_value"] <= 1 for r in result["results"])
     assert result["results"][0]["q_value"] >= result["results"][0]["p_value"]
 
@@ -215,3 +215,32 @@ def test_note_where_cellminer_counts_a_missing_value_as_zero(store):
     assert _mentions_zero_rule(top_correlates(nsc="900001", dataset="copy_number"))
     assert _mentions_zero_rule(top_correlates(gene="GENEA", dataset="protein_swath"))
     assert not _mentions_zero_rule(top_correlates(nsc="900001", dataset="transcript"))
+
+
+def test_rows_of_a_gene_listed_twice_are_told_apart(store):
+    profile = get_molecular_profile("GENED")
+    assert [p["table_row"] for p in profile["profiles"]] == [4, 5]
+    assert any("2 rows named GENED" in note for note in profile["notes"])
+    single = get_molecular_profile("GENEA")
+    assert "table_row" not in single["profiles"][0] and single["notes"] == []
+    result = correlate_drug_gene("900001", "GENED")
+    assert [c["table_row"] for c in result["correlations"]] == [4, 5]
+    assert result["correlations"][0]["r"] != result["correlations"][1]["r"]
+    assert any("2 rows named GENED" in note for note in result["notes"])
+    ranking = top_correlates(nsc="900001")
+    assert sorted(r["table_row"] for r in ranking["results"] if r["gene"] == "GENED") == [4, 5]
+    assert all("table_row" not in r for r in ranking["results"] if r["gene"] != "GENED")
+
+
+def test_ranking_compounds_for_a_gene_listed_twice_names_the_row_it_uses(store):
+    result = top_correlates(gene="GENED")
+    assert result["gene"]["table_row"] == 4
+    assert any("2 rows named GENED" in note and "table_row 4" in note for note in result["notes"])
+    assert not any("rows named" in note for note in top_correlates(gene="GENEA")["notes"])
+
+
+def test_rows_without_a_gene_name_are_left_out_of_rankings(store):
+    ranking = top_correlates(nsc="900001")
+    assert ranking["unnamed_rows_left_out"] == 1
+    assert all(r.get("gene") for r in ranking["results"])
+    assert any("1 row" in note and "no gene name" in note for note in ranking["notes"])

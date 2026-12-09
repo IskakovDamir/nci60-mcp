@@ -35,6 +35,10 @@ DRUG_A = np.round(BASE + rng.normal(scale=0.4, size=60), 2)
 GENE_A = np.round(BASE + rng.normal(scale=0.5, size=60), 3)
 GENE_B = np.round(rng.normal(size=60), 3)
 DRUG_B = np.round(-BASE + rng.normal(scale=0.6, size=60), 2)
+# Two different rows under one gene name, and a row without a name, as CellMiner's copy number file has.
+GENE_D1 = np.round(BASE * 0.5 + rng.normal(size=60), 3)
+GENE_D2 = np.round(rng.normal(size=60), 3)
+UNNAMED = np.round(BASE + rng.normal(scale=0.1, size=60), 3)
 
 
 def _preamble(title: str) -> list[list[object]]:
@@ -105,6 +109,9 @@ def gene_workbook(path: Path, title: str, missing_token: str = "-", pmid: str = 
     rows.append(
         ["GENEC", 103.0, "X", -1.0, -1.0, "Xq28", *_fmt(np.zeros(60), dict.fromkeys(range(0, 60, 2), missing_token))]
     )
+    rows.append(["GENED", 104.0, "3", 500.0, 600.0, "3p21", *_fmt(GENE_D1)])
+    rows.append(["GENED", 104.0, "3", 500.0, 600.0, "3p21", *_fmt(GENE_D2)])
+    rows.append(["-", 0.0, "Un", -1.0, -1.0, "-", *_fmt(UNNAMED)])
     _write_xls(path, rows, ["Footnotes:", f"PMID: {pmid}", "a platform"])
 
 

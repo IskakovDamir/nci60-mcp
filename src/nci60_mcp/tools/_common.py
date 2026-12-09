@@ -103,8 +103,12 @@ def find_gene_rows(dataset: Dataset, gene: str, *, all_peptides: bool = False) -
     return rows
 
 
-def row_label(dataset: Dataset, row: int) -> dict[str, Any]:
-    """Describe one row of a data set (gene symbol, Entrez id, location, peptide identifier)."""
+def row_label(dataset: Dataset, row: int, *, numbered: bool = False) -> dict[str, Any]:
+    """Describe one row of a data set (gene symbol, Entrez id, location, peptide identifier).
+
+    With ``numbered`` the label also carries ``table_row``, the row's position among the data rows of CellMiner's
+    table counted from 1, which tells apart the rows of a gene that CellMiner lists more than once.
+    """
     annotation = dict(zip(dataset.annotation_columns, dataset.annotations[row], strict=False))
     keys = {
         "Gene name": "gene",
@@ -114,7 +118,22 @@ def row_label(dataset: Dataset, row: int) -> dict[str, Any]:
         "Identifier": "peptide",
         "Selected?": "selected_peptide",
     }
-    return {new: annotation[old] for old, new in keys.items() if annotation.get(old) is not None}
+    label = {new: annotation[old] for old, new in keys.items() if annotation.get(old) is not None}
+    if numbered:
+        label["table_row"] = row + 1
+    return label
+
+
+def several_rows_note(dataset: Dataset, gene: str, rows: list[int]) -> list[str]:
+    """Say that CellMiner lists a gene more than once and how its rows are told apart."""
+    if len(rows) < 2:
+        return []
+    peptides = " The rows are different peptides, named in `peptide`." if dataset.spec.key == "protein_swath" else ""
+    return [
+        f"CellMiner's table for {dataset.spec.title} has {len(rows)} rows named {gene.strip().upper()}. Each row is "
+        "reported separately, and `table_row` gives its position among the data rows of CellMiner's table, counted "
+        f"from 1.{peptides}"
+    ]
 
 
 def compound_label(drugs: Dataset, row: int) -> dict[str, Any]:

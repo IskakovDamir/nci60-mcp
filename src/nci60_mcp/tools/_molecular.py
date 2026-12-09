@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Literal
 
 import numpy as np
@@ -18,6 +19,7 @@ from nci60_mcp.tools._common import (
     per_line,
     require,
     row_label,
+    several_rows_note,
     source,
 )
 
@@ -40,7 +42,7 @@ def _zero_rule_note(dataset: str, lines_left_out: int | None = None) -> list[str
     subject = (
         "for genes with missing values"
         if lines_left_out is None
-        else f"for this gene, which has no value in {lines_left_out} of the cell lines"
+        else f"for this gene, which has no value in {lines_left_out} of the cell lines,"
     )
     return [
         f"CellMiner's Pattern comparison web tool counts a missing {COUNTED_AS_ZERO_BY_CELLMINER[dataset]} value "
@@ -71,8 +73,8 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
     Returns
     -------
     dict
-        One profile per matching row (a gene can have several rows, for example several peptides), each with the
-        value for every cell line and its tissue, plus the source block.
+        One profile per matching row, each with the value for every cell line and its tissue, plus notes and the
+        source block. CellMiner lists a few genes more than once; their rows are told apart by `table_row`.
     """
     (data,) = require(dataset_choice(dataset))
     rows = find_gene_rows(data, gene, all_peptides=all_peptides)
@@ -81,7 +83,7 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
         values = data.values[row]
         profiles.append(
             {
-                **row_label(data, row),
+                **row_label(data, row, numbered=len(rows) > 1),
                 "cell_lines_with_data": int((~np.isnan(values)).sum()),
                 "values": per_line(data, values),
             }
@@ -91,6 +93,7 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
         "dataset": dataset,
         "values_mean": data.spec.values,
         "profiles": profiles,
+        "notes": several_rows_note(data, gene, rows),
         "source": source(data),
     }
 
@@ -127,7 +130,7 @@ def correlate_drug_gene(
     p = p_values(r, n)
     results = [
         {
-            **row_label(data, row),
+            **row_label(data, row, numbered=len(gene_rows) > 1),
             "r": _round(r[i]),
             "n": int(n[i]),
             "p_value": None if np.isnan(p[i]) else float(f"{p[i]:.3g}"),
@@ -136,7 +139,7 @@ def correlate_drug_gene(
     ]
     activity = drugs.values[drug_row]
     left_out = max(int((np.isnan(data.values[row]) & ~np.isnan(activity)).sum()) for row in gene_rows)
-    notes = [*CORRELATION_NOTES, *_zero_rule_note(dataset, left_out)]
+    notes = [*CORRELATION_NOTES, *several_rows_note(data, gene, gene_rows), *_zero_rule_note(dataset, left_out)]
     if any(res["r"] is None for res in results):
         notes.append("r is missing where fewer than three lines have both values or one profile is constant.")
     return {
@@ -198,17 +201,43 @@ def top_correlates(
     if not 10 <= min_lines <= 60:
         raise ToolError("min_lines must be between 10 and 60.")
     drugs, data = require("drug_activity", dataset_choice(dataset))
+    extra_notes: list[str] = []
     if nsc is not None:
         query_row = find_compound(drugs, nsc)
-        keep = np.arange(data.values.shape[0])
+        names = data.column("Gene name")
+        named = [i for i, name in enumerate(names) if name]
+        unnamed = len(names) - len(named)
+        if unnamed:
+            extra_notes.append(
+                f"{unnamed} row{'s' if unnamed > 1 else ''} of CellMiner's table for {data.spec.title} "
+                f"{'have' if unnamed > 1 else 'has'} no gene name and {'were' if unnamed > 1 else 'was'} left out "
+                "of the ranking."
+            )
         if "Selected?" in data.annotation_columns:  # SWATH: rank the peptide CellMiner selected for each protein
-            keep = np.array(
-                [i for i, s in enumerate(data.column("Selected?")) if (s or "").lower() == "yes"], dtype=int
+            selected = data.column("Selected?")
+            named = [i for i in named if (selected[i] or "").lower() == "yes"]
+        keep = np.array(named, dtype=int)
+        doubled = {name for name, count in Counter(names[i] for i in named).items() if count > 1}
+        if doubled:
+            extra_notes.append(
+                f"CellMiner lists {len(doubled)} gene{'s' if len(doubled) > 1 else ''} of this data set more than "
+                "once. Each row is ranked separately, and `table_row` gives its position among the data rows of "
+                "CellMiner's table, counted from 1."
             )
         x, candidates, labels = drugs.values[query_row], data.values[keep], "gene"
-        query = {"compound": compound_label(drugs, query_row), "ranking": f"genes in {dataset}"}
+        query = {
+            "compound": compound_label(drugs, query_row),
+            "ranking": f"genes in {dataset}",
+            "unnamed_rows_left_out": unnamed,
+        }
     else:
-        gene_row = find_gene_rows(data, gene)[0]
+        gene_rows = find_gene_rows(data, gene)
+        gene_row = gene_rows[0]
+        if len(gene_rows) > 1:
+            extra_notes.append(
+                f"{several_rows_note(data, gene, gene_rows)[0]} This ranking uses the first of them, table_row "
+                f"{gene_row + 1}. correlate_drug_gene reports every row for one compound."
+            )
         x = data.values[gene_row]
         statuses = drugs.column("Clinical status")
         keep = np.array(
@@ -220,7 +249,11 @@ def top_correlates(
             dtype=int,
         )
         candidates, labels = drugs.values[keep], "compound"
-        query = {"gene": row_label(data, gene_row), "dataset": dataset, "ranking": "compounds"}
+        query = {
+            "gene": row_label(data, gene_row, numbered=len(gene_rows) > 1),
+            "dataset": dataset,
+            "ranking": "compounds",
+        }
     r, n = correlate_rows(x, candidates, method)
     tested = (n >= min_lines) & ~np.isnan(r)
     p = np.where(tested, p_values(r, n), np.nan)
@@ -231,10 +264,14 @@ def top_correlates(
         order = [i for i in order if r[i] > 0]
     elif direction == "negative":
         order = [i for i in order if r[i] < 0]
+    name_column = data.annotation_columns.index("Gene name")
     results = []
     for i in order[:limit]:
         row = int(keep[i])
-        label = row_label(data, row) if labels == "gene" else compound_label(drugs, row)
+        if labels == "gene":
+            label = row_label(data, row, numbered=data.annotations[row][name_column] in doubled)
+        else:
+            label = compound_label(drugs, row)
         results.append(
             {
                 **label,
@@ -257,6 +294,7 @@ def top_correlates(
             "q-values are Benjamini-Hochberg adjusted over all features tested in this call. With tens of thousands "
             "of genes, small p-values are expected by chance; read q-values, not p-values, when screening.",
             "Features were skipped when fewer than min_lines cell lines had both values or a profile was constant.",
+            *extra_notes,
             *_zero_rule_note(dataset),
         ],
         "source": source(drugs, data),

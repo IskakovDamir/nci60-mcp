@@ -63,7 +63,7 @@ def test_read_xls_gene_table(tmp_path):
     table = read_table(path)
     assert table.meta["title"] == "RNA: test"
     assert table.annotation_columns[:2] == ["Gene name", "Entrez gene id"]
-    assert [r[0][0] for r in table.rows] == ["GENEA", "GENEB", "GENEC"]
+    assert [r[0][0] for r in table.rows] == ["GENEA", "GENEB", "GENEC", "GENED", "GENED", "-"]
     assert table.rows[0][1][5] == "-"
 
 
