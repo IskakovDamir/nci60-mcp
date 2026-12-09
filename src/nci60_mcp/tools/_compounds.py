@@ -9,7 +9,17 @@ import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
 
 from nci60_mcp.mcp import mcp
-from nci60_mcp.tools._common import compound_label, find_compound, normalise_nsc, per_line, require, source
+from nci60_mcp.tools._common import (
+    CLINICAL_STATUSES,
+    ClinicalStatus,
+    choice,
+    compound_label,
+    find_compound,
+    normalise_nsc,
+    per_line,
+    require,
+    source,
+)
 
 
 def _as_count(value: Any) -> int:
@@ -17,7 +27,7 @@ def _as_count(value: Any) -> int:
 
 
 @mcp.tool()
-def search_compounds(query: str, limit: int = 20, clinical_status: str | None = None) -> dict[str, Any]:
+def search_compounds(query: str, limit: int = 20, clinical_status: ClinicalStatus | None = None) -> dict[str, Any]:
     """Find NCI-60 compounds by NSC number, name or mechanism of action code, among those with activity z-scores.
 
     Parameters
@@ -43,6 +53,7 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
         raise ToolError("Give at least two characters.")
     if not 1 <= limit <= 100:
         raise ToolError("limit must be between 1 and 100.")
+    status = None if clinical_status is None else choice("clinical_status", clinical_status, CLINICAL_STATUSES)
     (drugs,) = require("drug_activity")
     nscs = drugs.column("NSC #")
     names = drugs.column("Drug name")
@@ -56,7 +67,7 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
         pass
     hits: list[tuple[int, int]] = []
     for i, (nsc, name, moa) in enumerate(zip(nscs, names, moas, strict=True)):
-        if clinical_status and (statuses[i] or "").lower() != clinical_status.lower():
+        if status is not None and statuses[i] != status:
             continue
         if exact_nsc and nsc == exact_nsc:
             hits.append((0, i))

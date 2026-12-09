@@ -90,7 +90,7 @@ def test_get_molecular_profile_and_peptides(store):
     assert len(get_molecular_profile("GENEA", dataset="protein_swath", all_peptides=True)["profiles"]) == 2
     with pytest.raises(ToolError, match="not in RNA: 5 Platform"):
         get_molecular_profile("NOSUCHGENE")
-    with pytest.raises(ToolError, match="dataset must be one of"):
+    with pytest.raises(ToolError, match="'proteome' is not a valid dataset. Valid values: transcript, rnaseq,"):
         get_molecular_profile("GENEA", dataset="proteome")
 
 
@@ -244,3 +244,31 @@ def test_rows_without_a_gene_name_are_left_out_of_rankings(store):
     assert ranking["unnamed_rows_left_out"] == 1
     assert all(r.get("gene") for r in ranking["results"])
     assert any("1 row" in note and "no gene name" in note for note in ranking["notes"])
+
+
+def test_enumerated_arguments_list_their_valid_values(store):
+    with pytest.raises(ToolError, match="'approved' is not a valid clinical_status. Valid values: FDA approved, Cl"):
+        search_compounds("testa", clinical_status="approved")
+    with pytest.raises(ToolError, match="not a valid clinical_status"):
+        top_correlates(gene="GENEA", clinical_status="approved")
+    with pytest.raises(ToolError, match="'kendall' is not a valid method. Valid values: pearson, spearman."):
+        correlate_drug_gene("900001", "GENEA", method="kendall")
+    with pytest.raises(ToolError, match="'up' is not a valid direction. Valid values: both, positive, negative."):
+        top_correlates(nsc="900001", direction="up")
+    # Case does not matter, and the answer names the value as CellMiner writes it.
+    assert search_compounds("testa", clinical_status="fda approved")["matches"] == 1
+    assert get_molecular_profile("GENEA", dataset="RNAseq")["dataset"] == "rnaseq"
+
+
+async def test_enumerations_reach_the_client_and_fail_with_a_plain_message(store):
+    async with Client(nci60_mcp.mcp) as client:
+        tools = {t.name: t.input_schema["properties"] for t in (await client.list_tools()).tools}
+        assert tools["get_molecular_profile"]["dataset"]["enum"][0] == "transcript"
+        assert tools["search_compounds"]["clinical_status"]["anyOf"][0]["enum"] == ["FDA approved", "Clinical trial"]
+        assert tools["top_correlates"]["method"]["enum"] == ["pearson", "spearman"]
+        assert tools["top_correlates"]["direction"]["enum"] == ["both", "positive", "negative"]
+        bad = await client.call_tool("get_molecular_profile", {"gene": "GENEA", "dataset": "proteome"})
+        assert bad.is_error and "Valid values: transcript, rnaseq" in bad.content[0].text
+        assert "pydantic" not in bad.content[0].text
+        silent = await client.call_tool("search_compounds", {"query": "testa", "clinical_status": "approved"})
+        assert silent.is_error and "Valid values: FDA approved, Clinical trial" in silent.content[0].text

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
@@ -11,9 +11,15 @@ from mcp.server.mcpserver.exceptions import ToolError
 from nci60_mcp._stats import bh_q_values, correlate_rows, p_values
 from nci60_mcp.mcp import mcp
 from nci60_mcp.tools._common import (
+    CLINICAL_STATUSES,
+    GENE_DATASETS,
+    METHODS,
+    ClinicalStatus,
     GeneDataset,
+    Method,
+    choice,
     compound_label,
-    dataset_choice,
+    enumeration,
     find_compound,
     find_gene_rows,
     per_line,
@@ -23,8 +29,8 @@ from nci60_mcp.tools._common import (
     source,
 )
 
-Method = Literal["pearson", "spearman"]
-Direction = Literal["both", "positive", "negative"]
+DIRECTIONS = ("both", "positive", "negative")
+Direction = enumeration(*DIRECTIONS)
 CORRELATION_NOTES = [
     "Correlations use the cell lines where both values exist (n). P-values are two-sided from the t distribution "
     "with n - 2 degrees of freedom.",
@@ -76,7 +82,8 @@ def get_molecular_profile(gene: str, dataset: GeneDataset = "transcript", all_pe
         One profile per matching row, each with the value for every cell line and its tissue, plus notes and the
         source block. CellMiner lists a few genes more than once; their rows are told apart by `table_row`.
     """
-    (data,) = require(dataset_choice(dataset))
+    dataset = choice("dataset", dataset, GENE_DATASETS)
+    (data,) = require(dataset)
     rows = find_gene_rows(data, gene, all_peptides=all_peptides)
     profiles = []
     for row in rows:
@@ -123,7 +130,9 @@ def correlate_drug_gene(
     dict
         The compound, the gene row(s) and for each the correlation, n and p-value, plus notes and the source block.
     """
-    drugs, data = require("drug_activity", dataset_choice(dataset))
+    dataset = choice("dataset", dataset, GENE_DATASETS)
+    method = choice("method", method, METHODS)
+    drugs, data = require("drug_activity", dataset)
     drug_row = find_compound(drugs, nsc)
     gene_rows = find_gene_rows(data, gene)
     r, n = correlate_rows(drugs.values[drug_row], data.values[gene_rows], method)
@@ -161,7 +170,7 @@ def top_correlates(
     direction: Direction = "both",
     limit: int = 20,
     min_lines: int = 30,
-    clinical_status: str | None = None,
+    clinical_status: ClinicalStatus | None = None,
 ) -> dict[str, Any]:
     """Rank the genes most correlated with a compound's activity, or the compounds most correlated with a gene.
 
@@ -200,7 +209,11 @@ def top_correlates(
         raise ToolError("limit must be between 1 and 100.")
     if not 10 <= min_lines <= 60:
         raise ToolError("min_lines must be between 10 and 60.")
-    drugs, data = require("drug_activity", dataset_choice(dataset))
+    dataset = choice("dataset", dataset, GENE_DATASETS)
+    method = choice("method", method, METHODS)
+    direction = choice("direction", direction, DIRECTIONS)
+    status = None if clinical_status is None else choice("clinical_status", clinical_status, CLINICAL_STATUSES)
+    drugs, data = require("drug_activity", dataset)
     extra_notes: list[str] = []
     if nsc is not None:
         query_row = find_compound(drugs, nsc)
@@ -240,14 +253,7 @@ def top_correlates(
             )
         x = data.values[gene_row]
         statuses = drugs.column("Clinical status")
-        keep = np.array(
-            [
-                i
-                for i, s in enumerate(statuses)
-                if clinical_status is None or (s or "").lower() == clinical_status.lower()
-            ],
-            dtype=int,
-        )
+        keep = np.array([i for i, s in enumerate(statuses) if status is None or s == status], dtype=int)
         candidates, labels = drugs.values[keep], "compound"
         query = {
             "gene": row_label(data, gene_row, numbered=len(gene_rows) > 1),

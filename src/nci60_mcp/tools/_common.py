@@ -3,15 +3,30 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from typing import Annotated, Any
 
 import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
 
 from nci60_mcp._datasets import Dataset, cell_line_index, get_store
 
-GeneDataset = Literal["transcript", "rnaseq", "exome_variants", "copy_number", "methylation", "protein_swath"]
+
+def enumeration(*values: str) -> Any:
+    """Type of a text argument whose valid values go into the tool's input schema and are checked by ``choice``.
+
+    The check is left to ``choice`` so that a wrong value gets one plain message that lists the valid ones, whether
+    the tool is called over MCP or as a Python function.
+    """
+    return Annotated[str, Field(json_schema_extra={"enum": list(values)})]
+
+
 GENE_DATASETS = ("transcript", "rnaseq", "exome_variants", "copy_number", "methylation", "protein_swath")
+CLINICAL_STATUSES = ("FDA approved", "Clinical trial")
+METHODS = ("pearson", "spearman")
+GeneDataset = enumeration(*GENE_DATASETS)
+ClinicalStatus = enumeration(*CLINICAL_STATUSES)
+Method = enumeration(*METHODS)
 
 CELLMINER_CITATIONS = [
     "Shankavaram UT, Varma S, Kane D, et al. CellMiner: a relational database and query tool for the NCI-60 cancer "
@@ -171,8 +186,10 @@ def per_line(dataset: Dataset, values: np.ndarray) -> list[dict[str, Any]]:
     return out
 
 
-def dataset_choice(key: str) -> str:
-    """Check a gene data set name."""
-    if key not in GENE_DATASETS:
-        raise ToolError(f"dataset must be one of {list(GENE_DATASETS)}.")
-    return key
+def choice(name: str, value: str, valid: tuple[str, ...]) -> str:
+    """Return the valid value that ``value`` spells (case does not matter), or list the valid values."""
+    wanted = str(value).strip().lower()
+    for option in valid:
+        if wanted == option.lower():
+            return option
+    raise ToolError(f"{value!r} is not a valid {name}. Valid values: {', '.join(valid)}.")
