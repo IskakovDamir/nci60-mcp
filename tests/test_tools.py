@@ -133,9 +133,9 @@ def test_top_correlates_ranks_compounds_for_a_gene(store):
 
 
 def test_top_correlates_input_checks(store):
-    with pytest.raises(ToolError, match="either nsc"):
+    with pytest.raises(ToolError, match="exactly one of nsc"):
         top_correlates(nsc="900001", gene="GENEA")
-    with pytest.raises(ToolError, match="either nsc"):
+    with pytest.raises(ToolError, match="exactly one of nsc"):
         top_correlates()
     with pytest.raises(ToolError, match="min_lines"):
         top_correlates(nsc="900001", min_lines=5)

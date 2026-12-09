@@ -104,7 +104,8 @@ def get_molecular_profile(
         (CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, 0 to
         100), 'copy_number' (log2 ratio), 'methylation' (beta value) or 'protein_swath' (SWATH log10 peak area).
     all_peptides : bool
-        For 'protein_swath', return every peptide of the protein instead of the one CellMiner selected.
+        For 'protein_swath', also return rows that CellMiner did not mark as the selected peptide of a protein.
+        In CellMiner 2.16 every row of the SWATH file is marked as selected, so the option changes nothing there.
     cell_line : str | None
         Return the value for this cell line only, for example "SF-268", "SF268" or "CNS:SF_268". The line has to be
         one of the 60; `list_cell_lines` gives their names.
@@ -259,7 +260,7 @@ def top_correlates(
         `variant_lines` for exome data), notes and the source block.
     """
     if (nsc is None) == (gene is None):
-        raise ToolError("Give either nsc (to rank genes) or gene (to rank compounds), not both.")
+        raise ToolError("Give exactly one of nsc (to rank genes) and gene (to rank compounds).")
     if not 1 <= limit <= 100:
         raise ToolError("limit must be between 1 and 100.")
     if not 10 <= min_lines <= 60:
@@ -362,8 +363,8 @@ def top_correlates(
         "results": results,
         "notes": [
             *CORRELATION_NOTES,
-            "q-values are Benjamini-Hochberg adjusted over all features tested in this call. With tens of thousands "
-            "of genes, small p-values are expected by chance; read q-values, not p-values, when screening.",
+            "q-values are Benjamini-Hochberg adjusted over all features tested in this call (`features_tested`). "
+            "With many features tested, small p-values are expected by chance; use the q-values to screen.",
             "Features were skipped when fewer than min_lines cell lines had both values or a profile was constant.",
             *(
                 [

@@ -133,8 +133,8 @@ def get_drug_activity(nsc: str | int, cell_line: str | None = None) -> dict[str,
     measured = [entry for entry in lines if entry["value"] is not None]
     ranked = sorted(measured, key=lambda e: -e["value"])
     notes = [
-        "Values are z-scores across the cell lines with data, so they compare lines with each other for this "
-        "compound; they are not GI50 concentrations.",
+        "Values are z-scores across the cell lines with data. They compare the lines with each other for this "
+        "compound and carry no concentration: CellMiner's z-score file holds no GI50 values.",
     ]
     if cell_line is not None:
         entry = lines[find_cell_line(drugs.meta["cell_lines"], cell_line)]
