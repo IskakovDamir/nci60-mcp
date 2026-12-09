@@ -66,3 +66,65 @@ The protocol assumed that the reference would use CellMiner database version 2.1
 ## Check added after the reference arrived
 
 Because of the version difference, one more comparison was made that was not in the protocol: CellMiner's own input pattern correlated with the server's transcript data, which separates the calculation from any change in the compound data. For all three compounds every gene is within 0.005, with a largest difference of 0.0007 and a median of 0.00025, which is the size of the three-decimal rounding in CellMiner's output.
+
+## All data set blocks (added 2026-12-09)
+
+The acceptance test above covers the gene transcript block of CellMiner's output. An independent audit on 2026-12-09 compared every other block of the same three workbooks, and `scripts/compare_pattern_comparison.py` now does the same for the six molecular data sets the server has and for the compound activity block. The criteria fixed on 2026-12-08 name transcript data only, so this section reports what was found and attaches no pass or fail to the other data sets. The tolerance is the same 0.005.
+
+A gene is compared when it has exactly one row on each side. That leaves out the genes that CellMiner lists more than once (UBE3A in methylation, 10 genes in copy number, 4 in SWATH) and the names found on one side only, which reflect the two database versions: 264 gene names in RNA-seq and 746 in copy number appear in CellMiner's 2.14.1 output and are absent from the 2.16 files.
+
+The columns are:
+
+- "Within 0.005, server": the server's own activity values and its own rule, which leaves a cell line out of a correlation when either value is missing. This is what a user of the server gets.
+- "Within 0.005, same input": CellMiner's own input pattern with the server's rule, which removes the effect of the compound data having changed between database 2.14.1 and the 2.16 files.
+- "Within 0.005, same input and missing as 0": CellMiner's input pattern with every missing value of the molecular data set counted as 0. The server never computes r this way; the column is there to test one explanation of the differences.
+
+Output of `python scripts/compare_pattern_comparison.py <folder>` on 2026-12-09, server files from CellMiner 2.16 (10-28-2026):
+
+| Data set | NSC | Compared | Within 0.005, server | Largest difference | Within 0.005, same input | Within 0.005, same input and missing as 0 | Largest difference, missing as 0 |
+|---|---|---|---|---|---|---|---|
+| transcript | 119875 | 26,178 | 100 % | 0.0020 | 100 % | 100 % | 0.0037 |
+| transcript | 125973 | 26,178 | 100 % | 0.0022 | 100 % | 99.99 % | 0.0051 |
+| transcript | 609699 | 26,178 | 100 % | 0.0018 | 100 % | 100 % | 0.0044 |
+| rnaseq | 119875 | 23,544 | 100 % | 0.0026 | 100 % | 100 % | 0.0025 |
+| rnaseq | 125973 | 23,544 | 100 % | 0.0037 | 100 % | 100 % | 0.0043 |
+| rnaseq | 609699 | 23,544 | 100 % | 0.0024 | 100 % | 100 % | 0.0022 |
+| exome_variants | 119875 | 9,307 | 100 % | 0.0016 | 100 % | 100 % | 0.0006 |
+| exome_variants | 125973 | 9,307 | 100 % | 0.0017 | 100 % | 100 % | 0.0006 |
+| exome_variants | 609699 | 9,307 | 100 % | 0.0015 | 100 % | 100 % | 0.0006 |
+| methylation | 119875 | 17,551 | 94.1 % | 0.0244 | 94.2 % | 93.6 % | 0.3186 |
+| methylation | 125973 | 17,551 | 94.4 % | 0.0197 | 94.5 % | 93.8 % | 0.4620 |
+| methylation | 609699 | 17,551 | 94.3 % | 0.0255 | 94.5 % | 93.8 % | 0.3165 |
+| copy_number | 119875 | 22,609 | 93.5 % | 0.1441 | 93.5 % | 100 % | 0.0013 |
+| copy_number | 125973 | 22,609 | 98.9 % | 0.0790 | 99.0 % | 100 % | 0.0012 |
+| copy_number | 609699 | 22,609 | 95.0 % | 0.0785 | 95.4 % | 100 % | 0.0012 |
+| protein_swath | 119875 | 3,158 | 4.6 % | 0.4486 | 4.7 % | 100 % | 0.0007 |
+| protein_swath | 125973 | 3,158 | 0.6 % | 0.5374 | 0.6 % | 100 % | 0.0006 |
+| protein_swath | 609699 | 3,158 | 5.9 % | 0.3530 | 5.6 % | 100 % | 0.0006 |
+| drug_activity | 119875 | 25,374 | 100 % | 0.0026 | 100 % | 67.1 % | 0.1443 |
+| drug_activity | 125973 | 25,374 | 100 % | 0.0027 | 100 % | 57.2 % | 0.2876 |
+| drug_activity | 609699 | 25,374 | 100 % | 0.0026 | 100 % | 67.1 % | 0.1788 |
+
+Among the comparisons in which the gene (or, in the last row, the other compound) has a missing value in at least one cell line, pooled over the three compounds and computed with CellMiner's input pattern:
+
+| Data set | With a missing value | Within 0.005, line left out | Within 0.005, missing as 0 |
+|---|---|---|---|
+| transcript | 24,033 | 100 % | 99.99 % |
+| rnaseq | 0 | none | none |
+| exome_variants | 0 | none | none |
+| methylation | 390 | 99.2 % | 10.3 % |
+| copy_number | 7,011 | 60.9 % | 100 % |
+| protein_swath | 9,474 | 3.6 % | 100 % |
+| drug_activity | 68,400 | 100 % | 59.7 % |
+
+What the tables show:
+
+1. Transcript, RNA-seq and exome variants: every gene is within 0.005 for all three compounds. The RNA-seq and exome files have no missing values. For transcript data 8,011 genes lack a value in one cell line, and leaving that line out reproduces CellMiner to within 0.0007, the size of the rounding in its output.
+2. Methylation: 94.1 to 94.4 % of genes are within 0.005 (94.2 to 94.5 % with CellMiner's input pattern), and the largest difference is 0.0258. The differences sit in genes whose beta values hardly vary across the panel. Every gene outside the tolerance has a standard deviation of beta below 0.023, and all 11,076 genes with a standard deviation of at least 0.03 are within it. The download file gives beta values to three decimals, and a simulation that adds rounding noise of that size (uniform, plus or minus 0.0005, seed 20261209) to the file's values and rounds r to three decimals leaves 94.3 to 94.5 % of genes within 0.005 of the unperturbed r. The differences therefore have the size that three-decimal rounding of the file produces. Counting missing values as 0 does not explain them: of the 130 genes with a missing value, 129 are within 0.005 when the line is left out, and 11 to 15 when the value is counted as 0.
+3. Copy number: 93.5 to 98.9 % of genes are within 0.005. Every gene without a missing value is within it. Of the 2,337 genes with a missing value, 37 to 90 % are within it when the cell line is left out, and all of them are within it (largest difference 0.0011) when the missing value is counted as 0, both computed with CellMiner's input pattern. CellMiner's web tool therefore behaves as if a missing copy number value were 0, which is the value of a cell line with two copies.
+4. SWATH protein: 0.6 to 5.9 % of proteins are within 0.005. Every row of the SWATH file lacks a value for ME:MDA-N, so every protein is affected. With that value counted as 0, all 3,158 proteins are within 0.005 (largest difference 0.0007). SWATH values are log10 peak areas with a median of 5.0, and 99 % of them are above 3.0, so a value of 0 for one cell line moves r by up to 0.54.
+5. Compound activity: the server has no tool that correlates two compounds, and this block is compared because it shows how CellMiner treats a missing activity value. For all 25,374 compounds in CellMiner's output r is within 0.005 under the server's rule, including the 22,800 compounds with a missing value in at least one cell line. Counting a missing activity value as 0 reproduces 57 to 67 % of the 25,374. CellMiner's tool therefore agrees with leaving the line out when a compound's activity is missing.
+
+The server keeps its rule for every data set: a cell line with a missing value is left out, and n in the answer gives the number of lines used. A missing value carries no measurement, and counting it as 0 would give ME:MDA-N a SWATH value far below the measured range. As a result the server's r differs from CellMiner's web tool for copy number genes with missing values and for every SWATH protein. The answers of `correlate_drug_gene` and `top_correlates` say so for these two data sets.
+
+The earlier statement that the server's correlations match CellMiner's Pattern comparison holds for transcript data, as tested, and also for RNA-seq and exome variants. It does not extend to methylation, copy number and SWATH protein data, for the reasons given above.

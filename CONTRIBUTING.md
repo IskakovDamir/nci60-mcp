@@ -24,7 +24,7 @@ The offline tests run on fixtures and need no network. `uv run pytest --live` al
 
 ## What every change has to keep
 
-- Statistics are checked against an independent implementation (scipy in the test suite, CellMiner's Pattern comparison in `docs/acceptance.md`).
+- Statistics are checked against an independent implementation: scipy in the test suite, and CellMiner's Pattern comparison in `docs/acceptance.md`, which the server matches for transcript, RNA-seq and exome variant data and which lists where and why methylation, copy number and SWATH results differ. Run `scripts/compare_pattern_comparison.py` again after a change to the statistics.
 - CellMiner's files are downloaded to the user's machine and are never shipped with the package.
 - Every tool has type hints, and every answer carries a `source` block that names the source, the retrieval time and the caveats the source attaches to its data.
 - A bug fix comes with a test that fails without the fix.

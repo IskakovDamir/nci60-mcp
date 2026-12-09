@@ -6,7 +6,7 @@ An MCP server that gives AI agents the NCI-60 cancer cell line panel as publishe
 
 The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every response carries a `source` block with the CellMiner version and file date of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
 
-Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. Its correlations match CellMiner's own Pattern comparison tool for every gene against three compounds, within a tolerance fixed before the comparison; see [docs/acceptance.md](docs/acceptance.md).
+Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. For transcript, RNA-seq and exome variant data its correlations match CellMiner's own Pattern comparison tool for every gene against three compounds, within the tolerance of 0.005 that was fixed before the first comparison. For methylation 94 % of genes are within that tolerance. For copy number and SWATH protein data the two differ wherever a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out. The full table is in [docs/acceptance.md](docs/acceptance.md).
 
 ## Why this server
 
@@ -75,7 +75,7 @@ The molecular data sets are `transcript` (5-platform microarray z-scores, the de
 ### How the numbers are computed
 
 - Compound activity is CellMiner's z-score of the GI50 expressed as -log10 molar, averaged over the experiments that pass CellMiner's quality control. A higher z-score means the cell line is more sensitive, so a positive correlation with a gene means lines with higher values of the gene tend to be more sensitive.
-- Correlations use the cell lines where both values exist; the answer gives that number as n. P-values are two-sided from the t distribution with n - 2 degrees of freedom, as `scipy.stats.pearsonr` computes them, and the test suite checks the server against scipy.
+- Correlations use the cell lines where both values exist, and the answer gives that number as n. A cell line with a missing value is left out. CellMiner's web tool does the same for compound activity, transcript and methylation values and counts a missing copy number or SWATH value as 0, so its r differs from this server's for copy number genes with missing values and for all SWATH proteins (see Validation). P-values are two-sided from the t distribution with n - 2 degrees of freedom, as `scipy.stats.pearsonr` computes them, and the test suite checks the server against scipy.
 - `top_correlates` tests every gene (or compound) with at least `min_lines` paired lines (30 by default) and adjusts p-values with the Benjamini-Hochberg procedure over all features tested in that call. With about 26,000 genes, read the q-values.
 - For SWATH protein data, each protein is represented by the peptide CellMiner selected as best unless you ask for all peptides.
 - In the exome data CellMiner marks cell lines without a protein-function-affecting variant with "-"; the server reads those as 0.
@@ -109,7 +109,20 @@ The `source` block also links the platform paper that CellMiner's file names for
 
 ## Validation
 
-`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value is context and not the test. The acceptance test compares the server with CellMiner's own Pattern comparison tool, with a tolerance of 0.005 on r fixed before the comparison. On 2026-12-08 CellMiner gave r = 0.776 for SLFN11 and topotecan, and for topotecan, paclitaxel and cisplatin all 26,178 genes agreed within 0.005 (largest difference 0.0022). CellMiner's tool ran on its database 2.14.1 while the server used the 2.16 files; the compound patterns for these three compounds are the same in both. Details: [docs/acceptance.md](docs/acceptance.md).
+`correlate_drug_gene` gives r = 0.7762 (n = 60) for SLFN11 and topotecan from CellMiner 2.16. Zoppoli et al. (PNAS 2012) reported r = 0.714 on the CellMiner data of 2012; the compound data have grown since then (topotecan now rests on 19 experiments that pass quality control), so the 2012 value is context and not the test. The acceptance test compares the server with CellMiner's own Pattern comparison tool, with a tolerance of 0.005 on r fixed before the comparison. On 2026-12-08 CellMiner gave r = 0.776 for SLFN11 and topotecan, and for topotecan, paclitaxel and cisplatin all 26,178 genes agreed within 0.005 (largest difference 0.0022). CellMiner's tool ran on its database 2.14.1 while the server used the 2.16 files; the compound patterns for these three compounds are the same in both.
+
+The acceptance test covered transcript data. On 2026-12-09 the same comparison was run for the other five molecular data sets, with these results for the three compounds:
+
+| Data set | Genes compared | Within 0.005 of CellMiner | Why the rest differ |
+|---|---|---|---|
+| `transcript` | 26,178 | 100 % | |
+| `rnaseq` | 23,544 | 100 % | |
+| `exome_variants` | 9,307 | 100 % | |
+| `methylation` | 17,551 | 94.1 to 94.4 % | Genes whose beta values hardly vary across the panel; the size of the differences is what the three-decimal rounding of the download file produces |
+| `copy_number` | 22,609 | 93.5 to 98.9 % | Genes with a missing value: CellMiner's web tool counts it as 0 and the server leaves the cell line out |
+| `protein_swath` | 3,158 | 0.6 to 5.9 % | Every protein lacks a value for ME:MDA-N, which CellMiner's web tool counts as 0 and the server leaves out |
+
+Recomputing with missing values set to 0 reproduces CellMiner for every copy number gene and every SWATH protein. The server keeps leaving the cell line out, and its answers for these two data sets say that CellMiner's web tool can give a different r. Details and the script that produces the table: [docs/acceptance.md](docs/acceptance.md).
 
 ## Development
 
