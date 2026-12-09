@@ -400,6 +400,13 @@ class DatasetStore:
             raise ToolError(
                 f"Still downloading CellMiner data ({self.describe()}). Call the tool again in a minute or two."
             )
+        lock = FetchLock(cache_dir())
+        holder = lock.holder()
+        if holder is not None:
+            raise ToolError(
+                f"This tool needs CellMiner data that is not on this machine yet ({', '.join(missing)}). "
+                f"{lock.busy_message(holder)} Call the tool again in a few minutes."
+            )
         previous = self.status
         self._thread = threading.Thread(target=self._run, args=(missing,), name="nci60-download", daemon=True)
         self.status = {"stage": "starting", "datasets": missing}
@@ -422,22 +429,64 @@ class DatasetStore:
         return str(s.get("stage"))
 
 
+def _process_has_ended(pid: Any) -> bool:
+    """Whether the process that wrote a lock is gone. False where that cannot be told (Windows, a lock without a pid)."""
+    if os.name != "posix" or not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)  # signal 0 checks that the process exists and sends nothing
+    except ProcessLookupError:
+        return True
+    except PermissionError:  # the process exists and belongs to another user
+        return False
+    return False
+
+
 class FetchLock:
-    """A lock file that keeps two processes from downloading at once; a lock idle for 15 minutes is abandoned."""
+    """A lock file that keeps two processes from downloading into one cache at once.
+
+    The file records the process id of its owner. A lock is abandoned, and taken over by the next download, when its
+    owner has ended (a session that closed during a download) or when it has been idle for 15 minutes.
+    """
 
     def __init__(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         self.path = folder / "download.lock"
 
+    def holder(self) -> dict[str, Any] | None:
+        """Return the lock's content while another download is running, or ``None`` when it is free or abandoned."""
+        try:
+            idle = time.time() - self.path.stat().st_mtime
+            text = self.path.read_text()
+        except FileNotFoundError:
+            return None
+        try:
+            info = json.loads(text)
+        except ValueError:
+            info = None
+        info = info if isinstance(info, dict) else {}
+        if idle > LOCK_STALE_AFTER or _process_has_ended(info.get("pid")):
+            return None
+        return info
+
+    def busy_message(self, holder: dict[str, Any]) -> str:
+        """Describe the download that holds the lock."""
+        owner = f" (process id {holder['pid']}, started {holder.get('started_at')})" if holder.get("pid") else ""
+        return f"Another process is downloading CellMiner data into this cache{owner}. Lock file: {self.path}."
+
     def __enter__(self) -> FetchLock:
         for _ in range(2):
             try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
             except FileExistsError:
-                if time.time() - self.path.stat().st_mtime > LOCK_STALE_AFTER:
-                    self.path.unlink(missing_ok=True)
-                    continue
-                raise ToolError(f"Another process is downloading CellMiner data (lock file {self.path}).") from None
+                holder = self.holder()
+                if holder is not None:
+                    raise ToolError(self.busy_message(holder)) from None
+                # Abandoned: remove the lock and the partial downloads its owner left behind, then try again.
+                self.path.unlink(missing_ok=True)
+                for partial in (self.path.parent / "raw").glob("*.partial"):
+                    partial.unlink(missing_ok=True)
+                continue
             with os.fdopen(fd, "w") as handle:
                 json.dump({"pid": os.getpid(), "started_at": utc_now()}, handle)
             return self

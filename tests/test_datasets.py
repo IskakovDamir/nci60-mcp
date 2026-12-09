@@ -1,6 +1,8 @@
 import json
 import math
 import os
+import subprocess
+import sys
 import time
 
 import numpy as np
@@ -106,6 +108,48 @@ def test_lock_blocks_a_second_download_and_expires(isolated_cache):
     with FetchLock(isolated_cache):
         pass
     assert not lock.exists()
+
+
+def _pid_of_a_process_that_has_ended() -> int:
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    process.wait()
+    return process.pid
+
+
+def _leave_lock(cache, pid: int):
+    """Write the lock and the partial download that a session leaves behind when it ends mid-download."""
+    (cache / "raw").mkdir(parents=True, exist_ok=True)
+    partial = cache / "raw" / (DATASETS["almanac"].zip_name + ".partial")
+    partial.write_bytes(b"half a file")
+    (cache / "download.lock").write_text(json.dumps({"pid": pid, "started_at": "2030-01-02T00:00:00Z"}))
+    return partial
+
+
+def test_lock_of_a_process_that_has_ended_is_taken_over(isolated_cache):
+    partial = _leave_lock(isolated_cache, _pid_of_a_process_that_has_ended())
+    with FetchLock(isolated_cache):
+        assert json.loads((isolated_cache / "download.lock").read_text())["pid"] == os.getpid()
+        assert not partial.exists()
+    assert not (isolated_cache / "download.lock").exists()
+
+
+def test_require_downloads_after_a_session_that_ended_mid_download(isolated_cache, cellminer):
+    _leave_lock(isolated_cache, _pid_of_a_process_that_has_ended())
+    store = DatasetStore(http=cellminer.client())
+    with pytest.raises(ToolError, match="started downloading"):
+        store.require(["almanac"])
+    store._thread.join(timeout=30)
+    assert store.status["stage"] == "done", store.status
+    assert store.require(["almanac"])[0].spec.key == "almanac"
+
+
+def test_require_says_so_when_another_process_is_downloading(isolated_cache, cellminer):
+    _leave_lock(isolated_cache, os.getpid())  # a process that is alive
+    store = DatasetStore(http=cellminer.client())
+    with pytest.raises(ToolError, match="Another process") as error:
+        store.require(["almanac"])
+    assert "started downloading" not in str(error.value) and str(os.getpid()) in str(error.value)
+    assert store._thread is None and store.status == {"stage": "idle"}
 
 
 def test_status_lists_ready_datasets(store):

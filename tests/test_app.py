@@ -22,3 +22,20 @@ def test_cli_download_and_status(monkeypatch, cellminer):
     assert '"ready": true' in status.output
     bad = runner.invoke(run_app, ["download", "proteome"])
     assert bad.exit_code != 0 and "Unknown data sets" in bad.output
+
+
+def test_cli_download_reports_a_held_lock_without_a_traceback(isolated_cache):
+    import json
+    import os
+
+    from click.testing import CliRunner
+
+    from nci60_mcp.main import run_app
+
+    isolated_cache.mkdir(parents=True, exist_ok=True)
+    (isolated_cache / "download.lock").write_text(
+        json.dumps({"pid": os.getpid(), "started_at": "2030-01-02T00:00:00Z"})
+    )
+    result = CliRunner().invoke(run_app, ["download", "--all"])
+    assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
+    assert "Error: Another process" in result.output and "Traceback" not in result.output

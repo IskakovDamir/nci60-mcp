@@ -54,6 +54,8 @@ def download_command(datasets: tuple[str, ...], everything: bool, force: bool) -
     """Download CellMiner data sets (for example `download --all`, or `download drug_activity transcript`)."""
     import logging
 
+    from mcp.server.mcpserver.exceptions import ToolError
+
     from nci60_mcp._datasets import DATASETS, DatasetStore, FetchLock, cache_dir
 
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -64,24 +66,27 @@ def download_command(datasets: tuple[str, ...], everything: bool, force: bool) -
         raise click.ClickException(f"Unknown data sets {unknown}; choose from {list(DATASETS)}.")
     store = DatasetStore()
     click.echo(f"Cache folder: {cache_dir()}")
-    with FetchLock(cache_dir()) as lock:
-        for key in keys:
-            if store.is_ready(key) and not force:
-                click.echo(f"  {key}: already here")
-                continue
-            started = time.monotonic()
+    try:
+        with FetchLock(cache_dir()) as lock:
+            for key in keys:
+                if store.is_ready(key) and not force:
+                    click.echo(f"  {key}: already here")
+                    continue
+                started = time.monotonic()
 
-            def progress(received: int, total: int | None, key: str = key, last: list[float] = [0.0]) -> None:  # noqa: B006
-                lock.heartbeat()
-                if time.monotonic() - last[0] >= 5:
-                    last[0] = time.monotonic()
-                    click.echo(f"  {key}: {received / 1e6:.1f} MB")
+                def progress(received: int, total: int | None, key: str = key, last: list[float] = [0.0]) -> None:  # noqa: B006
+                    lock.heartbeat()
+                    if time.monotonic() - last[0] >= 5:
+                        last[0] = time.monotonic()
+                        click.echo(f"  {key}: {received / 1e6:.1f} MB")
 
-            meta = store.fetch(key, progress=progress)
-            click.echo(
-                f"  {key}: {meta.get('zip_bytes', 0) / 1e6:.1f} MB in {time.monotonic() - started:.0f} s, "
-                f"{meta['rows']:,} rows, CellMiner {meta.get('version')} ({meta.get('date')})"
-            )
+                meta = store.fetch(key, progress=progress)
+                click.echo(
+                    f"  {key}: {meta.get('zip_bytes', 0) / 1e6:.1f} MB in {time.monotonic() - started:.0f} s, "
+                    f"{meta['rows']:,} rows, CellMiner {meta.get('version')} ({meta.get('date')})"
+                )
+    except ToolError as exc:  # a held lock or a failed download: a message for the terminal, no traceback
+        raise click.ClickException(str(exc)) from exc
 
 
 @run_app.command(name="status")
