@@ -80,6 +80,12 @@ The molecular data sets are `transcript` (5-platform microarray z-scores, the de
 - For SWATH protein data, each protein is represented by the peptide CellMiner selected as best unless you ask for all peptides.
 - In the exome data CellMiner marks cell lines without a protein-function-affecting variant with "-"; the server reads those as 0.
 
+## Evaluation
+
+[health-mcp-eval](https://github.com/IskakovDamir/health-mcp-eval) measured how often a general-purpose agent answers factual questions about these data correctly. Claude Sonnet 5.5 in Claude Code answered 60 questions, drawn at random from five sources, three times each in three conditions: with no tools, with web search and page fetching, and with this server together with who-europe-mcp and canada-vigilance-mcp (540 sessions on 2026-12-08 and 2026-12-09). The design and the rules for drawing the questions were committed before the draw, and every expected answer was computed by separate code that does not import the servers. Over all 60 questions the agent was correct in 169 of 180 runs with the servers, 44 of 180 with web access and 10 of 180 with no tools, and in no condition did it give a value for a question whose data do not exist.
+
+On the 15 NCI-60 questions (6 about a compound's activity in a cell line, 4 about the correlation of a compound with a gene, 3 about the genes most correlated with a compound, and 2 whose data CellMiner does not hold) the agent was correct in 44 of 45 runs with the servers, 3 of 45 with web access and 3 of 45 with no tools. The one run that was not correct ran in a session where this server had failed to start, and the agent answered UNKNOWN. The evaluation used nci60-mcp at commit `f9c2389`. The run records, the scores and the limits of the evaluation are in [RESULTS.md](https://github.com/IskakovDamir/health-mcp-eval/blob/main/RESULTS.md).
+
 ## Data source, terms and citation
 
 CellMiner (https://discover.nci.nih.gov/cellminer/) is run by the Genomics and Pharmacology Facility of the Developmental Therapeutics Branch, Center for Cancer Research, National Cancer Institute. The server uses its processed data downloads (https://discover.nci.nih.gov/cellminer/loadDownload.do), CellMiner version 2.16 at the time of writing.
