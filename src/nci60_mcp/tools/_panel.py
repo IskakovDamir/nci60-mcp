@@ -43,6 +43,10 @@ def dataset_status() -> dict[str, Any]:
     -------
     dict
         For each data set: whether it is ready, the CellMiner version and file date, row count and download date;
-        plus the cache folder and the state of the background download.
+        plus the cache folder, the state of the background download and the source block for the data sets that
+        are on this machine.
     """
-    return status_dict(get_store())
+    store = get_store()
+    status = status_dict(store)
+    ready = [store.load(key) for key, entry in status["datasets"].items() if entry["ready"]]
+    return {**status, "source": source(*ready)}

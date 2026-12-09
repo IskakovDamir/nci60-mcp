@@ -397,3 +397,16 @@ def test_exome_rankings_need_a_minimum_number_of_variant_lines(store):
     with pytest.raises(ToolError, match="min_variant_lines must be between 1 and 60"):
         top_correlates(nsc="900001", dataset="exome_variants", min_variant_lines=0)
     assert "min_variant_lines" not in top_correlates(nsc="900001")
+
+
+def test_dataset_status_carries_the_source_block(store):
+    status = dataset_status()
+    assert [d["dataset"] for d in status["source"]["datasets"]] == list(DATASETS)
+    assert status["source"]["datasets"][0]["downloaded_at"] == "2030-01-02T00:00:00Z"
+    assert any("Shankavaram" in c for c in status["source"]["citations"]) and status["source"]["caveat"]
+
+
+def test_dataset_status_has_a_source_block_before_any_download():
+    status = dataset_status()
+    assert status["source"]["datasets"] == [] and "CellMiner" in status["source"]["publisher"]
+    assert not any(entry["ready"] for entry in status["datasets"].values())
