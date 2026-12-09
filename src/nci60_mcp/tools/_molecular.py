@@ -35,8 +35,8 @@ from nci60_mcp.tools._common import (
 DIRECTIONS = ("both", "positive", "negative")
 Direction = enumeration(*DIRECTIONS)
 CORRELATION_NOTES = [
-    "Correlations use the cell lines where both values exist (n). P-values are two-sided from the t distribution "
-    "with n - 2 degrees of freedom.",
+    "Correlations use the cell lines where both values exist: a cell line with a missing value is left out, and n "
+    "counts the lines used. P-values are two-sided from the t distribution with n - 2 degrees of freedom.",
     "A positive correlation with drug activity means lines with higher values tend to be more sensitive, since "
     "a higher activity z-score means more sensitive.",
 ]
