@@ -73,3 +73,14 @@ async def test_server_reports_the_package_version():
     assert nci60_mcp.mcp.version == nci60_mcp.__version__
     async with Client(nci60_mcp.mcp) as client:
         assert client.server_info.version == nci60_mcp.__version__ != ""
+
+
+def test_cli_h_shows_help():
+    from click.testing import CliRunner
+
+    from nci60_mcp.main import run_app
+
+    for arguments in (["-h"], ["--help"], ["download", "-h"]):
+        result = CliRunner().invoke(run_app, arguments)
+        assert result.exit_code == 0 and result.output.startswith("Usage:"), (arguments, result.output)
+    assert "--host" in CliRunner().invoke(run_app, ["-h"]).output
