@@ -1,4 +1,8 @@
+from typing import Any
+
 from mcp.server import MCPServer
+from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
+from mcp_types import CallToolResult, TextContent
 
 INSTRUCTIONS = (
     "Tools for the NCI-60 cancer cell line panel as published by the NCI CellMiner database: compound activity "
@@ -9,4 +13,30 @@ INSTRUCTIONS = (
     "quote it when you report numbers."
 )
 
-mcp: MCPServer = MCPServer(name="nci60-mcp", instructions=INSTRUCTIONS)
+
+async def check_argument_names(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
+    """Answer a tool call that misnames or omits an argument with a message that lists the tool's arguments.
+
+    The MCP SDK drops arguments a tool does not have, so a misspelt name (``data_set`` for ``dataset``) would run
+    the tool with the default value and return an answer to a question that was not asked.
+    """
+    if ctx.method == "tools/call" and ctx.params:
+        given = ctx.params.get("arguments") or {}
+        for tool in await mcp.list_tools():
+            if tool.name != ctx.params.get("name"):
+                continue
+            known = list(tool.input_schema.get("properties", {}))
+            unknown = [name for name in given if name not in known]
+            absent = [name for name in tool.input_schema.get("required", []) if name not in given]
+            if unknown:
+                problem = f"{tool.name} has no argument {', '.join(repr(name) for name in unknown)}."
+            elif absent:
+                problem = f"{tool.name} needs the argument {', '.join(repr(name) for name in absent)}."
+            else:
+                break
+            listing = f"Its arguments are: {', '.join(known)}." if known else "It takes no arguments."
+            return CallToolResult(content=[TextContent(type="text", text=f"{problem} {listing}")], is_error=True)
+    return await call_next(ctx)
+
+
+mcp: MCPServer = MCPServer(name="nci60-mcp", instructions=INSTRUCTIONS, middleware=[check_argument_names])

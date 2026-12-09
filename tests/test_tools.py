@@ -289,3 +289,20 @@ async def test_nsc_numbers_may_be_integers(store):
             assert not result.is_error, (name, result.content[0].text)
         found = await client.call_tool("search_compounds", {"query": 900001})
         assert found.structured_content["compounds"][0]["nsc"] == "900001"
+
+
+async def test_unknown_and_missing_arguments_are_named(store):
+    async with Client(nci60_mcp.mcp) as client:
+        # "data_set" used to be dropped without a word, and the default data set answered instead.
+        misspelt = await client.call_tool("get_molecular_profile", {"gene": "GENEA", "data_set": "rnaseq"})
+        assert misspelt.is_error
+        text = misspelt.content[0].text
+        assert "get_molecular_profile has no argument 'data_set'" in text
+        assert "Its arguments are: gene, dataset" in text
+        missing = await client.call_tool("correlate_drug_gene", {"gene": "GENEA"})
+        assert missing.is_error and "correlate_drug_gene needs the argument 'nsc'" in missing.content[0].text
+        assert "pydantic" not in missing.content[0].text
+        fine = await client.call_tool("list_cell_lines", {})
+        assert not fine.is_error
+        extra = await client.call_tool("list_cell_lines", {"cell_line": "SF-268"})
+        assert extra.is_error and "It takes no arguments." in extra.content[0].text
