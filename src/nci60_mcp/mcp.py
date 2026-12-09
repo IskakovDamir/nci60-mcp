@@ -2,7 +2,7 @@ from typing import Any
 
 from mcp.server import MCPServer
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
-from mcp_types import CallToolResult, TextContent
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
 
 INSTRUCTIONS = (
     "Tools for the NCI-60 cancer cell line panel as published by the NCI CellMiner database: compound activity "
@@ -12,6 +12,10 @@ INSTRUCTIONS = (
     "and not clinical response. Every result carries a `source` block with the CellMiner version and citations; "
     "quote it when you report numbers."
 )
+# Hints for MCP clients. The tools change nothing except this server's own cache of CellMiner files. A tool that
+# needs a data set which is missing from the cache starts its download from CellMiner, hence the open-world hint.
+READS_CELLMINER = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+READS_LOCAL_CACHE = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
 
 async def check_argument_names(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:

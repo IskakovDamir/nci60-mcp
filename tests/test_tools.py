@@ -410,3 +410,12 @@ def test_dataset_status_has_a_source_block_before_any_download():
     status = dataset_status()
     assert status["source"]["datasets"] == [] and "CellMiner" in status["source"]["publisher"]
     assert not any(entry["ready"] for entry in status["datasets"].values())
+
+
+async def test_tools_are_annotated_as_read_only(store):
+    async with Client(nci60_mcp.mcp) as client:
+        annotations = {tool.name: tool.annotations for tool in (await client.list_tools()).tools}
+    assert all(a is not None and a.read_only_hint is True for a in annotations.values())
+    # dataset_status reads the local cache only; every other tool may start a download from CellMiner.
+    assert {name for name, a in annotations.items() if a.open_world_hint is False} == {"dataset_status"}
+    assert all(a.open_world_hint is True for name, a in annotations.items() if name != "dataset_status")

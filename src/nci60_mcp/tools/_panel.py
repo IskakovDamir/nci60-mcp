@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from nci60_mcp._datasets import get_store, status_dict
-from nci60_mcp.mcp import mcp
+from nci60_mcp.mcp import READS_CELLMINER, READS_LOCAL_CACHE, mcp
 from nci60_mcp.tools._common import cell_line_facts, require, source
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def list_cell_lines() -> dict[str, Any]:
     """List the 60 NCI-60 cell lines with tissue of origin, histology, age, sex, p53 status and doubling time.
 
@@ -35,7 +35,7 @@ def list_cell_lines() -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_LOCAL_CACHE)
 def dataset_status() -> dict[str, Any]:
     """Show which CellMiner data sets are on this machine, their CellMiner version and any download in progress.
 

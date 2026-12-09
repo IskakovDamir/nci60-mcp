@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from nci60_mcp._datasets import Dataset
 from nci60_mcp._stats import bh_q_values, correlate_rows, p_values
 from nci60_mcp._tables import cell_line_key
-from nci60_mcp.mcp import mcp
+from nci60_mcp.mcp import READS_CELLMINER, mcp
 from nci60_mcp.tools._common import (
     CLINICAL_STATUSES,
     GENE_DATASETS,
@@ -89,7 +89,7 @@ def _round(value: float, digits: int = 4) -> float | None:
     return None if value is None or np.isnan(value) else round(float(value), digits)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def get_molecular_profile(
     gene: str, dataset: GeneDataset = "transcript", all_peptides: bool = False, cell_line: str | None = None
 ) -> dict[str, Any]:
@@ -150,7 +150,7 @@ def get_molecular_profile(
     return answer
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def correlate_drug_gene(
     nsc: str | int, gene: str, dataset: GeneDataset = "transcript", method: Method = "pearson"
 ) -> dict[str, Any]:
@@ -211,7 +211,7 @@ def correlate_drug_gene(
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def top_correlates(
     nsc: str | int | None = None,
     gene: str | None = None,

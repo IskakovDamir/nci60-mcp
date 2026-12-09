@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
 
-from nci60_mcp.mcp import mcp
+from nci60_mcp.mcp import READS_CELLMINER, mcp
 from nci60_mcp.tools._common import (
     CLINICAL_STATUSES,
     ClinicalStatus,
@@ -27,7 +27,7 @@ def _as_count(value: Any) -> int:
     return value if isinstance(value, int) else 0
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def search_compounds(
     query: str | int, limit: int = 20, clinical_status: ClinicalStatus | None = None
 ) -> dict[str, Any]:
@@ -106,7 +106,7 @@ def search_compounds(
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def get_drug_activity(nsc: str | int, cell_line: str | None = None) -> dict[str, Any]:
     """Return a compound's activity z-scores across the 60 NCI-60 cell lines, with the most and least sensitive lines.
 
@@ -159,7 +159,7 @@ def get_drug_activity(nsc: str | int, cell_line: str | None = None) -> dict[str,
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS_CELLMINER)
 def get_almanac_combination(nsc_a: str | int, nsc_b: str | int) -> dict[str, Any]:
     """Return NCI-ALMANAC combination scores for a pair of compounds across the NCI-60 cell lines.
 
