@@ -67,7 +67,7 @@ def download_command(datasets: tuple[str, ...], everything: bool, force: bool) -
     store = DatasetStore()
     click.echo(f"Cache folder: {cache_dir()}")
     try:
-        with FetchLock(cache_dir()) as lock:
+        with FetchLock(cache_dir()):
             for key in keys:
                 if store.is_ready(key) and not force:
                     click.echo(f"  {key}: already here")
@@ -75,7 +75,6 @@ def download_command(datasets: tuple[str, ...], everything: bool, force: bool) -
                 started = time.monotonic()
 
                 def progress(received: int, total: int | None, key: str = key, last: list[float] = [0.0]) -> None:  # noqa: B006
-                    lock.heartbeat()
                     if time.monotonic() - last[0] >= 5:
                         last[0] = time.monotonic()
                         click.echo(f"  {key}: {received / 1e6:.1f} MB")

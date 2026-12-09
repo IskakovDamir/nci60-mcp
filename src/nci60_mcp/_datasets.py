@@ -13,7 +13,6 @@ import math
 import os
 import re
 import threading
-import time
 import zipfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,7 +28,6 @@ from nci60_mcp._tables import CELL_LINE, as_text, cell_line_key, clean_header, n
 
 BASE_URL = "https://discover.nci.nih.gov/cellminer/download/processeddataset/"
 PARSER_VERSION = 1
-LOCK_STALE_AFTER = 15 * 60
 # Spellings in the cell line metadata sheet that differ from the data tables beyond punctuation.
 CELL_LINE_ALIASES = {"LEHL60": "LEHL60TB", "LCA549": "LCA549ATCC"}
 
@@ -367,23 +365,25 @@ class DatasetStore:
         return json.loads(path.read_text())
 
     # Background work ---------------------------------------------------------------------------------------------
-    def _run(self, keys: list[str]) -> None:
+    def _run(self, keys: list[str], lock: FetchLock) -> None:
+        """Download ``keys`` under ``lock``, which the caller has taken, then give the lock back."""
         try:
-            with FetchLock(cache_dir()) as lock:
-                for number, key in enumerate(keys, 1):
-                    if self.is_ready(key):
-                        continue
-                    self.status = {"stage": "downloading", "dataset": key, "received": 0, "total": None}
-                    self.status["position"] = f"{number} of {len(keys)}"
+            for number, key in enumerate(keys, 1):
+                if self.is_ready(key):
+                    continue
+                self.status = {"stage": "downloading", "dataset": key, "received": 0, "total": None}
+                self.status["position"] = f"{number} of {len(keys)}"
 
-                    def progress(received: int, total: int | None) -> None:
-                        self.status.update(received=received, total=total)
-                        lock.heartbeat()
+                def progress(received: int, total: int | None) -> None:
+                    self.status.update(received=received, total=total)
 
-                    self.fetch(key, progress=progress)
-            self.status = {"stage": "done", "finished_at": utc_now()}
+                self.fetch(key, progress=progress)
+            outcome = {"stage": "done"}
         except Exception as exc:  # noqa: BLE001 - reported to the agent through the status
-            self.status = {"stage": "failed", "error": str(exc), "finished_at": utc_now()}
+            outcome = {"stage": "failed", "error": str(exc)}
+        finally:
+            lock.release()
+        self.status = {**outcome, "finished_at": utc_now()}
 
     def require(self, keys: list[str]) -> list[Dataset]:
         """Return the data sets, or start downloading the missing ones in the background and explain the wait."""
@@ -400,15 +400,16 @@ class DatasetStore:
             raise ToolError(
                 f"Still downloading CellMiner data ({self.describe()}). Call the tool again in a minute or two."
             )
+        # The lock is taken here and handed to the download thread, so the thread never has to compete for it.
         lock = FetchLock(cache_dir())
-        holder = lock.holder()
+        holder = lock.acquire()
         if holder is not None:
             raise ToolError(
                 f"This tool needs CellMiner data that is not on this machine yet ({', '.join(missing)}). "
                 f"{lock.busy_message(holder)} Call the tool again in a few minutes."
             )
         previous = self.status
-        self._thread = threading.Thread(target=self._run, args=(missing,), name="nci60-download", daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(missing, lock), name="nci60-download", daemon=True)
         self.status = {"stage": "starting", "datasets": missing}
         self._thread.start()
         sizes = ", ".join(f"{k}" for k in missing)
@@ -429,45 +430,92 @@ class DatasetStore:
         return str(s.get("stage"))
 
 
-def _process_has_ended(pid: Any) -> bool:
-    """Whether the process that wrote a lock is gone. False where that cannot be told (Windows, a lock without a pid)."""
-    if os.name != "posix" or not isinstance(pid, int) or pid <= 0:
-        return False
+# On Windows the lock covers one byte far beyond the text in the file, so that other processes can still read the text.
+_WINDOWS_LOCK_OFFSET = 1 << 20
+
+
+def _os_lock(fd: int) -> bool:
+    """Take the operating system's exclusive lock on an open file without waiting. False when it is already held."""
     try:
-        os.kill(pid, 0)  # signal 0 checks that the process exists and sends nothing
-    except ProcessLookupError:
-        return True
-    except PermissionError:  # the process exists and belongs to another user
+        if os.name == "nt":
+            import msvcrt
+
+            os.lseek(fd, _WINDOWS_LOCK_OFFSET, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
         return False
-    return False
+    return True
+
+
+def _os_unlock(fd: int) -> None:
+    """Give back the lock taken by :func:`_os_lock`."""
+    if os.name == "nt":
+        import msvcrt
+
+        os.lseek(fd, _WINDOWS_LOCK_OFFSET, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 class FetchLock:
-    """A lock file that keeps two processes from downloading into one cache at once.
+    """An operating-system lock that keeps two downloads from writing into one cache at once.
 
-    The file records the process id of its owner. A lock is abandoned, and taken over by the next download, when its
-    owner has ended (a session that closed during a download) or when it has been idle for 15 minutes.
+    The lock is held on the open file ``download.lock`` for the whole download (``flock`` on POSIX,
+    ``msvcrt.locking`` on Windows). The kernel grants it to one holder at a time and releases it when the holder's
+    process ends, however it ends, so no rule about process ids or idle time is needed. The text in the file (process
+    id and start time of the holder) only feeds the message that a second download gets. The file stays in the cache
+    between downloads: removing it could take it away from under a process that has just opened it.
     """
 
     def __init__(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         self.path = folder / "download.lock"
+        self._fd: int | None = None
 
-    def holder(self) -> dict[str, Any] | None:
-        """Return the lock's content while another download is running, or ``None`` when it is free or abandoned."""
+    def acquire(self) -> dict[str, Any] | None:
+        """Take the lock without waiting. Returns ``None`` once it is held, or what its holder wrote into the file."""
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
+        if not _os_lock(fd):
+            os.close(fd)
+            return self._holder()
+        self._fd = fd
         try:
-            idle = time.time() - self.path.stat().st_mtime
-            text = self.path.read_text()
-        except FileNotFoundError:
-            return None
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, json.dumps({"pid": os.getpid(), "started_at": utc_now()}).encode())
+            # A download that ended early left its partial files behind. While this lock is held, nobody writes them.
+            for partial in (self.path.parent / "raw").glob("*.partial"):
+                partial.unlink(missing_ok=True)
+        except OSError:
+            self.release()
+            raise
+        return None
+
+    def release(self) -> None:
+        """Give the lock back and empty the file, which stays where it is."""
+        if self._fd is None:
+            return
+        fd, self._fd = self._fd, None
         try:
-            info = json.loads(text)
-        except ValueError:
-            info = None
-        info = info if isinstance(info, dict) else {}
-        if idle > LOCK_STALE_AFTER or _process_has_ended(info.get("pid")):
-            return None
-        return info
+            os.ftruncate(fd, 0)
+            _os_unlock(fd)
+        finally:
+            os.close(fd)
+
+    def _holder(self) -> dict[str, Any]:
+        """Return what the holder wrote into the file, or an empty dict when that cannot be read."""
+        try:
+            info = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+        return info if isinstance(info, dict) else {}
 
     def busy_message(self, holder: dict[str, Any]) -> str:
         """Describe the download that holds the lock."""
@@ -475,30 +523,13 @@ class FetchLock:
         return f"Another process is downloading CellMiner data into this cache{owner}. Lock file: {self.path}."
 
     def __enter__(self) -> FetchLock:
-        for _ in range(2):
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-            except FileExistsError:
-                holder = self.holder()
-                if holder is not None:
-                    raise ToolError(self.busy_message(holder)) from None
-                # Abandoned: remove the lock and the partial downloads its owner left behind, then try again.
-                self.path.unlink(missing_ok=True)
-                for partial in (self.path.parent / "raw").glob("*.partial"):
-                    partial.unlink(missing_ok=True)
-                continue
-            with os.fdopen(fd, "w") as handle:
-                json.dump({"pid": os.getpid(), "started_at": utc_now()}, handle)
-            return self
-        raise ToolError(f"Could not take the download lock {self.path}.")
-
-    def heartbeat(self) -> None:
-        """Mark the download as still alive."""
-        if self.path.exists():
-            os.utime(self.path)
+        holder = self.acquire()
+        if holder is not None:
+            raise ToolError(self.busy_message(holder))
+        return self
 
     def __exit__(self, *exc: object) -> None:
-        self.path.unlink(missing_ok=True)
+        self.release()
 
 
 def cell_line_index(names: list[str], metadata: list[dict[str, Any]]) -> list[dict[str, Any] | None]:

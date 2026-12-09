@@ -41,21 +41,20 @@ def test_cli_download_and_status(monkeypatch, cellminer):
     assert bad.exit_code != 0 and "Unknown data sets" in bad.output
 
 
-def test_cli_download_reports_a_held_lock_without_a_traceback(isolated_cache):
-    import json
-    import os
-
+def test_cli_download_reports_a_held_lock_without_a_traceback(monkeypatch, cellminer, other_download):
     from click.testing import CliRunner
 
+    from nci60_mcp import _datasets
     from nci60_mcp.main import run_app
 
-    isolated_cache.mkdir(parents=True, exist_ok=True)
-    (isolated_cache / "download.lock").write_text(
-        json.dumps({"pid": os.getpid(), "started_at": "2030-01-02T00:00:00Z"})
-    )
+    monkeypatch.setattr(_datasets, "HttpClient", lambda **_: cellminer.client())
     result = CliRunner().invoke(run_app, ["download", "--all"])
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
-    assert "Error: Another process" in result.output and "Traceback" not in result.output
+    assert (
+        f"Error: Another process is downloading CellMiner data into this cache (process id {other_download.pid},"
+        in (result.output)
+    )
+    assert "Traceback" not in result.output and cellminer.requests == []
 
 
 def test_importing_the_package_does_not_import_scipy():

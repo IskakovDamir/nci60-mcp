@@ -98,44 +98,90 @@ def test_auto_download_can_be_turned_off(monkeypatch):
         DatasetStore().require(["almanac"])
 
 
-def test_lock_blocks_a_second_download_and_expires(isolated_cache):
-    with FetchLock(isolated_cache):
-        with pytest.raises(ToolError, match="Another process"):
-            FetchLock(isolated_cache).__enter__()
-    lock = isolated_cache / "download.lock"
-    lock.write_text(json.dumps({"pid": 1}))
-    old = time.time() - 3600
-    os.utime(lock, (old, old))
-    with FetchLock(isolated_cache):
-        pass
-    assert not lock.exists()
-
-
 def _pid_of_a_process_that_has_ended() -> int:
     process = subprocess.Popen([sys.executable, "-c", "pass"])
     process.wait()
     return process.pid
 
 
-def _leave_lock(cache, pid: int):
-    """Write the lock and the partial download that a session leaves behind when it ends mid-download."""
+def _leave_lock(cache, text: str):
+    """Write a lock file that nobody holds and the partial download that a session leaves when it ends mid-download."""
     (cache / "raw").mkdir(parents=True, exist_ok=True)
     partial = cache / "raw" / (DATASETS["almanac"].zip_name + ".partial")
     partial.write_bytes(b"half a file")
-    (cache / "download.lock").write_text(json.dumps({"pid": pid, "started_at": "2030-01-02T00:00:00Z"}))
+    (cache / "download.lock").write_text(text)
     return partial
 
 
-def test_lock_of_a_process_that_has_ended_is_taken_over(isolated_cache):
-    partial = _leave_lock(isolated_cache, _pid_of_a_process_that_has_ended())
+def _lock_text(pid: int) -> str:
+    return json.dumps({"pid": pid, "started_at": "2030-01-02T00:00:00Z"})
+
+
+def test_lock_names_its_holder_and_is_free_again_afterwards(isolated_cache):
+    lock = isolated_cache / "download.lock"
+    with FetchLock(isolated_cache):
+        assert json.loads(lock.read_text())["pid"] == os.getpid()
+    assert lock.read_text() == ""  # the file stays, and nothing in it names a holder
+    with FetchLock(isolated_cache):
+        pass
+
+
+def test_lock_of_a_live_process_holds_however_old_its_file_is(isolated_cache, other_download):
+    # A download that stalls, or a laptop that sleeps, leaves the file untouched for a long time.
+    partial = isolated_cache / "raw" / "being_written.zip.partial"
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(b"the other process is writing this")
+    hour_ago = time.time() - 3600
+    os.utime(isolated_cache / "download.lock", (hour_ago, hour_ago))
+    with pytest.raises(ToolError, match=f"Another process is downloading .*process id {other_download.pid},"):
+        FetchLock(isolated_cache).__enter__()
+    assert partial.exists()
+    assert json.loads((isolated_cache / "download.lock").read_text())["pid"] == other_download.pid
+
+
+def test_lock_of_a_process_that_was_killed_is_free_at_once(isolated_cache, other_download):
+    partial = isolated_cache / "raw" / (DATASETS["almanac"].zip_name + ".partial")
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(b"half a file")
+    other_download.kill()
+    other_download.wait()
     with FetchLock(isolated_cache):
         assert json.loads((isolated_cache / "download.lock").read_text())["pid"] == os.getpid()
         assert not partial.exists()
-    assert not (isolated_cache / "download.lock").exists()
+
+
+@pytest.mark.parametrize("text", ["", "garbage", "[]", '{"pid": "12"}', "a live process", "a process that has ended"])
+def test_lock_file_that_nobody_holds_never_blocks(isolated_cache, text):
+    # The file's text is information only: an unreadable text, or the process id of a process that holds no lock (the
+    # test's own, or one that has ended), must not keep a download out.
+    pids = {"a live process": os.getpid, "a process that has ended": _pid_of_a_process_that_has_ended}
+    partial = _leave_lock(isolated_cache, _lock_text(pids[text]()) if text in pids else text)
+    with FetchLock(isolated_cache):
+        assert json.loads((isolated_cache / "download.lock").read_text())["pid"] == os.getpid()
+        assert not partial.exists()
+
+
+def test_processes_that_start_together_never_hold_the_lock_at_once(isolated_cache, lock_worker):
+    rounds, ended = 40, _pid_of_a_process_that_has_ended()
+    workers = [lock_worker(seconds=0.02, rounds=rounds) for _ in range(6)]
+    for number in range(rounds):
+        _leave_lock(isolated_cache, _lock_text(ended))  # each round starts from the lock file of a process that ended
+        (isolated_cache.parent / f"go{number}").touch()
+        held = []
+        for worker in workers:
+            line = worker.stdout.readline()
+            if line.startswith("entered"):
+                line = worker.stdout.readline()
+                held.append(tuple(float(moment) for moment in line.split()[1:]))
+            else:
+                assert line.startswith("refused Another process"), line
+        held.sort()
+        assert held, number
+        assert all(left <= entered for (_, left), (entered, _) in zip(held, held[1:], strict=False)), (number, held)
 
 
 def test_require_downloads_after_a_session_that_ended_mid_download(isolated_cache, cellminer):
-    _leave_lock(isolated_cache, _pid_of_a_process_that_has_ended())
+    _leave_lock(isolated_cache, _lock_text(_pid_of_a_process_that_has_ended()))
     store = DatasetStore(http=cellminer.client())
     with pytest.raises(ToolError, match="started downloading"):
         store.require(["almanac"])
@@ -144,13 +190,13 @@ def test_require_downloads_after_a_session_that_ended_mid_download(isolated_cach
     assert store.require(["almanac"])[0].spec.key == "almanac"
 
 
-def test_require_says_so_when_another_process_is_downloading(isolated_cache, cellminer):
-    _leave_lock(isolated_cache, os.getpid())  # a process that is alive
+def test_require_says_so_when_another_process_is_downloading(isolated_cache, cellminer, other_download):
     store = DatasetStore(http=cellminer.client())
     with pytest.raises(ToolError, match="Another process") as error:
         store.require(["almanac"])
-    assert "started downloading" not in str(error.value) and str(os.getpid()) in str(error.value)
+    assert "started downloading" not in str(error.value) and f"process id {other_download.pid}," in str(error.value)
     assert store._thread is None and store.status == {"stage": "idle"}
+    assert cellminer.requests == []
 
 
 def test_status_lists_ready_datasets(store):

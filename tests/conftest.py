@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -74,3 +76,57 @@ class FakeCellMiner:
 @pytest.fixture
 def cellminer(synthetic_zips) -> FakeCellMiner:
     return FakeCellMiner(synthetic_zips)
+
+
+# A second Python process that takes the download lock as another session would. In each round it waits for the file
+# "go<round>" next to the cache, tries the lock once and prints "refused", or "entered" and then, after holding the
+# lock for a while, "left" with the times at which it held the lock.
+LOCK_WORKER = """
+import sys, time
+from pathlib import Path
+from mcp.server.mcpserver.exceptions import ToolError
+from nci60_mcp._datasets import FetchLock
+
+cache, seconds, rounds = Path(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3])
+print("ready", flush=True)
+for number in range(rounds):
+    while not (cache.parent / f"go{number}").exists():
+        time.sleep(0.0005)
+    try:
+        with FetchLock(cache):
+            entered = time.time()
+            print("entered", flush=True)
+            time.sleep(seconds)
+            print("left", entered, time.time(), flush=True)
+    except ToolError as error:
+        print("refused", error, flush=True)
+"""
+
+
+@pytest.fixture
+def lock_worker(isolated_cache):
+    """Start processes that compete for the download lock of the test's cache; they are stopped after the test."""
+    started: list[subprocess.Popen] = []
+
+    def start(seconds: float = 60.0, rounds: int = 1) -> subprocess.Popen:
+        isolated_cache.mkdir(parents=True, exist_ok=True)
+        command = [sys.executable, "-c", LOCK_WORKER, str(isolated_cache), str(seconds), str(rounds)]
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+        started.append(process)
+        assert process.stdout.readline() == "ready\n"
+        return process
+
+    yield start
+    for process in started:
+        process.kill()
+        process.wait()
+        process.stdout.close()
+
+
+@pytest.fixture
+def other_download(isolated_cache, lock_worker) -> subprocess.Popen:
+    """Another process that holds the download lock of the test's cache, as a download in another session does."""
+    process = lock_worker()
+    (isolated_cache.parent / "go0").touch()
+    assert process.stdout.readline() == "entered\n"
+    return process

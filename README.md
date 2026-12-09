@@ -30,7 +30,7 @@ nci60-mcp download --all
 nci60-mcp
 ```
 
-`nci60-mcp` alone runs the server over stdio, and `nci60-mcp --transport streamable-http --port 8000` serves it over HTTP on 127.0.0.1. `nci60-mcp status` lists the data sets on your machine with their CellMiner version, `nci60-mcp download drug_activity transcript` fetches only the ones you name, and `nci60-mcp -h` lists every option. If a session ends while it is downloading, the next download takes over its lock file and starts that data set again (on Windows, after 15 minutes without progress).
+`nci60-mcp` alone runs the server over stdio, and `nci60-mcp --transport streamable-http --port 8000` serves it over HTTP on 127.0.0.1. `nci60-mcp status` lists the data sets on your machine with their CellMiner version, `nci60-mcp download drug_activity transcript` fetches only the ones you name, and `nci60-mcp -h` lists every option. Only one download writes into a cache at a time: it holds an operating-system lock on the file `download.lock` in the cache folder, and the system releases that lock when the process ends. A session that ends while it is downloading therefore never blocks the next download, which removes the partial file and starts that data set again.
 
 ## Connect it to a client
 
