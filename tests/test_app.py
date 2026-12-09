@@ -15,7 +15,7 @@ def test_cli_download_and_status(monkeypatch, cellminer):
     runner = CliRunner()
     result = runner.invoke(run_app, ["download", "drug_activity", "almanac"])
     assert result.exit_code == 0, result.output
-    assert "drug_activity:" in result.output and "3 rows" in result.output
+    assert "drug_activity:" in result.output and "4 rows" in result.output
     again = runner.invoke(run_app, ["download", "drug_activity"])
     assert "already here" in again.output
     status = runner.invoke(run_app, ["status"])

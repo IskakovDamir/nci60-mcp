@@ -52,7 +52,7 @@ def test_read_xlsx_drug_table(tmp_path):
     ]
     assert table.cell_lines == CELL_LINES
     assert table.trailing_columns == ["Total experiments", "Total after quality control"]
-    assert len(table.rows) == 3
+    assert len(table.rows) == 4
     assert [float(v) for v in table.rows[0][1]] == list(DRUG_A)
     assert table.rows[0][2] == ["12", "10"]
 

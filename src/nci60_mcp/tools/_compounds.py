@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import numpy as np
@@ -18,7 +19,8 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
     Parameters
     ----------
     query : str
-        An NSC number ("609699" or "NSC 609699"), part of a name ("topotecan") or a mechanism code ("TOP1").
+        An NSC number ("609699" or "NSC 609699"), part of a name ("topotecan") or a mechanism code ("TOP1",
+        "EGFR").
     limit : int
         Number of compounds to return, 1 to 100.
     clinical_status : str | None
@@ -54,7 +56,7 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
             hits.append((0, i))
         elif name and lowered in name.lower():
             hits.append((1 if name.lower().startswith(lowered) else 2, i))
-        elif moa and lowered in moa.lower().split("|"):
+        elif moa and lowered in {part.strip() for part in re.split(r"[|:,]", moa.lower())}:
             hits.append((3, i))
     hits.sort(key=lambda h: (h[0], (names[h[1]] or "").lower()))
     return {
@@ -64,7 +66,9 @@ def search_compounds(query: str, limit: int = 20, clinical_status: str | None = 
         "notes": [
             f"Searched the {len(nscs):,} compounds that have activity z-scores in CellMiner (compounds whose NCI-60 "
             "experiments pass CellMiner's quality control).",
-            "Mechanism of action codes are CellMiner's (for example TOP1 for topoisomerase 1 inhibitors).",
+            "Mechanism of action codes are CellMiner's (for example TOP1 for topoisomerase 1 inhibitors, or "
+            "PK:EGFR,ERBB2 for a protein kinase inhibitor). A compound matches when the query equals one of the "
+            "parts of its code, which CellMiner separates with '|', ':' and ','.",
         ],
         "source": source(drugs),
     }

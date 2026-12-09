@@ -23,7 +23,7 @@ def test_install_parses_every_dataset(store):
 
 def test_drug_values_and_annotations(store):
     drug = store.load("drug_activity")
-    assert drug.column("NSC #") == ["900001", "900002", "900003"]
+    assert drug.column("NSC #") == ["900001", "900002", "900003", "900004"]
     assert drug.column("Drug name")[0] == "Testamycin"
     assert np.allclose(drug.values[0], DRUG_A)
     assert math.isnan(drug.values[1][3])

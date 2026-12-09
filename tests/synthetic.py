@@ -90,6 +90,9 @@ def drug_workbook(path: Path) -> None:
     rows.append(["900001", "Testamycin", "FDA approved", "TOP1", 1001.0, "CCO", *[str(v) for v in DRUG_A], "12", "10"])
     rows.append(["900002", "Fakeplatin", "Clinical trial", "A7|AlkAg", 1002.0, "C", *_fmt(DRUG_B, {3: "na"}), "4", "3"])
     rows.append(["900003", "Placebonil", "-", "-", 1003.0, "-", *["na"] * 30, *[0.1] * 30, "1", "1"])
+    # A protein kinase code in CellMiner's format (class, colon, targets separated by commas) and many experiments.
+    rows.append(["900004", "Fakeplatin hydrate", "-", "PK:EGFR,ERBB2", 1004.0, "CO", *["na"] * 40,
+                 *[float(v) for v in DRUG_B[:20]], "30", "25"])  # fmt: skip
     _write_xlsx(path, rows, ["Footnotes:", "a Compound activity z scores"])
 
 

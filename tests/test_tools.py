@@ -39,6 +39,14 @@ def test_search_compounds_by_name_nsc_and_mechanism(store):
     _assert_source(search_compounds("testa"), "drug_activity")
 
 
+def test_search_compounds_matches_every_part_of_a_mechanism_code(store):
+    # CellMiner writes protein kinase mechanisms as "PK:EGFR,ERBB2": a class, a colon, targets separated by commas.
+    for query in ("EGFR", "erbb2", "PK"):
+        assert [c["nsc"] for c in search_compounds(query)["compounds"]] == ["900004"], query
+    assert [c["nsc"] for c in search_compounds("A7")["compounds"]] == ["900002"]
+    assert search_compounds("EGF")["matches"] == 0  # a part of a code has to match in full
+
+
 def test_get_drug_activity_orders_lines_by_sensitivity(store):
     result = get_drug_activity("NSC 900001")
     assert result["compound"]["name"] == "Testamycin"
