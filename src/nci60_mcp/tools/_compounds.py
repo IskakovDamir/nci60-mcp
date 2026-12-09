@@ -119,7 +119,9 @@ def get_almanac_combination(nsc_a: str, nsc_b: str) -> dict[str, Any]:
     Returns
     -------
     dict
-        The pair, the ComboScore for each cell line, summary counts and the source block.
+        One record for each row of CellMiner's file that holds the pair, in file order, with the two compounds, the
+        ComboScore for each cell line and summary counts, plus notes and the source block. CellMiner's file lists
+        some pairs twice, once for each order of the two compounds, with different scores; both rows are returned.
     """
     (almanac,) = require("almanac")
     a, b = normalise_nsc(nsc_a), normalise_nsc(nsc_b)
@@ -138,35 +140,49 @@ def get_almanac_combination(nsc_a: str, nsc_b: str) -> dict[str, Any]:
                 else ""
             )
         )
-    row = rows[0]
-    annotation = almanac.annotations[row]
-    values = almanac.values[row]
-    measured = values[~np.isnan(values)]
-    lines = per_line(almanac, values)
-    ranked = sorted((e for e in lines if e["value"] is not None), key=lambda e: -e["value"])
-    return {
-        "pair": [
+    records = []
+    for row in rows:
+        annotation = almanac.annotations[row]
+        values = almanac.values[row]
+        measured = values[~np.isnan(values)]
+        lines = per_line(almanac, values)
+        ranked = sorted((e for e in lines if e["value"] is not None), key=lambda e: -e["value"])
+        records.append(
             {
-                "nsc": annotation[0],
-                "name": annotation[1],
-                "clinical_status": annotation[2],
-                "mechanism_of_action": annotation[3],
-            },
-            {
-                "nsc": annotation[4],
-                "name": annotation[5],
-                "clinical_status": annotation[6],
-                "mechanism_of_action": annotation[7],
-            },
-        ],
-        "cell_lines_with_data": int(measured.size),
-        "mean_score": round(float(measured.mean()), 2) if measured.size else None,
-        "lines_with_positive_score": int((measured > 0).sum()),
-        "highest_scores": ranked[:5],
-        "scores": lines,
-        "notes": [
-            "ComboScore: generally, a higher score means the pair slowed growth more than expected from each "
-            "compound tested alone (CellMiner's definition).",
-        ],
-        "source": source(almanac),
-    }
+                "table_row": row + 1,
+                "pair": [
+                    {
+                        "nsc": annotation[0],
+                        "name": annotation[1],
+                        "clinical_status": annotation[2],
+                        "mechanism_of_action": annotation[3],
+                    },
+                    {
+                        "nsc": annotation[4],
+                        "name": annotation[5],
+                        "clinical_status": annotation[6],
+                        "mechanism_of_action": annotation[7],
+                    },
+                ],
+                "cell_lines_with_data": int(measured.size),
+                "mean_score": round(float(measured.mean()), 2) if measured.size else None,
+                "lines_with_positive_score": int((measured > 0).sum()),
+                "highest_scores": ranked[:5],
+                "scores": lines,
+            }
+        )
+    notes = [
+        "ComboScore: generally, a higher score means the pair slowed growth more than expected from each "
+        "compound tested alone (CellMiner's definition).",
+    ]
+    if len(rows) > 1:
+        both_orders = len({(first[row], second[row]) for row in rows}) > 1
+        same = all(np.array_equal(almanac.values[rows[0]], almanac.values[row], equal_nan=True) for row in rows[1:])
+        notes.append(
+            f"CellMiner's NCI-ALMANAC file has {len(rows)} rows for this pair"
+            + (", one for each order of the two compounds" if both_orders else "")
+            + f", and their scores {'are the same' if same else 'differ'}. Each row is returned as its own record "
+            "in file order. `table_row` is the row's position among the data rows of CellMiner's table, and `pair` "
+            "gives the order of the two compounds in that row."
+        )
+    return {"rows_for_pair": len(rows), "records": records, "notes": notes, "source": source(almanac)}

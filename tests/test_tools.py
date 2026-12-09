@@ -117,13 +117,30 @@ def test_top_correlates_input_checks(store):
         top_correlates(nsc="900001", min_lines=5)
 
 
-def test_almanac_pair_in_either_order(store):
-    result = get_almanac_combination("900002", "900001")
-    assert [p["name"] for p in result["pair"]] == ["Testamycin", "Fakeplatin"]
-    assert result["cell_lines_with_data"] == 59
-    assert result["scores"][-1]["value"] is None
+def test_almanac_pair_listed_once(store):
+    result = get_almanac_combination("900003", "900001")
+    assert result["rows_for_pair"] == 1
+    (record,) = result["records"]
+    assert [p["name"] for p in record["pair"]] == ["Testamycin", "Placebonil"]
+    assert record["cell_lines_with_data"] == 60 and record["mean_score"] == 5.0
+    assert len(result["notes"]) == 1
     with pytest.raises(ToolError, match="combined with 1 compounds"):
-        get_almanac_combination("900001", "900003")
+        get_almanac_combination("900002", "900003")
+    _assert_source(result, "almanac")
+
+
+def test_almanac_pair_listed_in_both_orders_returns_both_rows(store):
+    result = get_almanac_combination("900002", "900001")
+    assert result["rows_for_pair"] == 2
+    first, second = result["records"]
+    assert (first["table_row"], second["table_row"]) == (1, 3)  # file order
+    assert [p["name"] for p in first["pair"]] == ["Testamycin", "Fakeplatin"]
+    assert [p["name"] for p in second["pair"]] == ["Fakeplatin", "Testamycin"]
+    assert first["cell_lines_with_data"] == 59 and first["scores"][-1]["value"] is None
+    assert second["cell_lines_with_data"] == 60 and second["scores"][0]["value"] == -20.0
+    assert first["mean_score"] != second["mean_score"]
+    assert any("2 rows" in note and "each order" in note and "differ" in note for note in result["notes"])
+    _assert_source(result, "almanac")
 
 
 def test_list_cell_lines(store):

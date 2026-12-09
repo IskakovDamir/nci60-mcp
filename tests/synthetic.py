@@ -122,6 +122,11 @@ def almanac_workbook(path: Path) -> None:
                  "Clinical status d", "Mechanism of action c", *CELL_LINES])  # fmt: skip
     rows.append(["900001", "Testamycin", "FDA approved", "TOP1", "900002", "Fakeplatin", "Clinical trial", "A7|AlkAg",
                  *[float(i % 7 * 10 - 30) for i in range(59)], "NA"])  # fmt: skip
+    rows.append(["900001", "Testamycin", "FDA approved", "TOP1", "900003", "Placebonil", "-", "-",
+                 *[float(i % 3 * 5) for i in range(60)]])  # fmt: skip
+    # CellMiner's file lists some pairs a second time with the two compounds swapped and other scores.
+    rows.append(["900002", "Fakeplatin", "Clinical trial", "A7|AlkAg", "900001", "Testamycin", "FDA approved", "TOP1",
+                 *[float(i % 5 * 10 - 20) for i in range(60)]])  # fmt: skip
     _write_xlsx(path, rows, ["Footnotes:"])
 
 
