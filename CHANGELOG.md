@@ -10,7 +10,7 @@ Version 0.1.0 has not been published. The first release waits for the CellMiner 
 - Tools: `search_compounds`, `get_drug_activity`, `get_molecular_profile`, `correlate_drug_gene`, `top_correlates`, `get_almanac_combination`, `list_cell_lines` and `dataset_status`.
 - Correlations with transcript, RNA-seq and exome variant data match CellMiner's own Pattern comparison for every gene against three compounds within the tolerance of 0.005 fixed in advance. For methylation 94 % of genes are within it. For copy number and SWATH protein data the results differ wherever a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out; the answers for these two data sets say so. `docs/acceptance.md` holds the table for all six data sets.
 
-Changes after an independent audit on 2026-12-09:
+Changes after an audit on 2026-12-09 by an AI model (Claude) run as a separate reviewer:
 
 - `get_almanac_combination` returns one record for each row of CellMiner's file that holds the pair, in file order, under `records`. CellMiner lists 113 pairs twice, once for each order of the two compounds, with different scores, and the tool used to return only the first row.
 - The exome value is described as CellMiner's summed variant percentage for the gene, with a link to CellMiner's page on Genetic variant summation. It was described as a probability before.

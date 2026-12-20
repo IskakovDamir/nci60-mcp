@@ -69,7 +69,7 @@ Because of the version difference, one more comparison was made that was not in 
 
 ## All data set blocks (added 2026-12-09)
 
-The acceptance test above covers the gene transcript block of CellMiner's output. An independent audit on 2026-12-09 compared every other block of the same three workbooks, and `scripts/compare_pattern_comparison.py` now does the same for the six molecular data sets the server has and for the compound activity block. The criteria fixed on 2026-12-08 name transcript data only, so this section reports what was found and attaches no pass or fail to the other data sets. The tolerance is the same 0.005.
+The acceptance test above covers the gene transcript block of CellMiner's output. An audit on 2026-12-09 by an AI model (Claude) run as a separate reviewer compared every other block of the same three workbooks, and `scripts/compare_pattern_comparison.py` now does the same for the six molecular data sets the server has and for the compound activity block. The criteria fixed on 2026-12-08 name transcript data only, so this section reports what was found and attaches no pass or fail to the other data sets. The tolerance is the same 0.005.
 
 A gene is compared when it has exactly one row on each side. That leaves out the genes that CellMiner lists more than once (UBE3A in methylation, 10 genes in copy number, 4 in SWATH) and the names found on one side only, which reflect the two database versions: 264 gene names in RNA-seq and 746 in copy number appear in CellMiner's 2.14.1 output and are absent from the 2.16 files.
 
