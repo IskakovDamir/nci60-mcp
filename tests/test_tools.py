@@ -401,6 +401,26 @@ def test_exome_rankings_need_a_minimum_number_of_variant_lines(store):
     assert "min_variant_lines" not in top_correlates(nsc="900001")
 
 
+def test_an_empty_exome_ranking_of_compounds_says_why(store):
+    # VARB carries a variant in one cell line, so every compound falls below min_variant_lines and nothing is ranked.
+    empty = top_correlates(gene="VARB", dataset="exome_variants")
+    assert empty["features_tested"] == 0 and empty["results"] == []
+    assert empty["gene_variant_lines"] == 1
+    reason = [note for note in empty["notes"] if "VARB carries a variant" in note]
+    assert reason and "1 of the 60 cell lines" in reason[0] and "min_variant_lines (3)" in reason[0]
+    assert "min_variant_lines" in reason[0] and "ranking is empty" in reason[0]
+    # The same call with a lower minimum ranks the compounds and drops the note.
+    lower = top_correlates(gene="VARB", dataset="exome_variants", min_variant_lines=1)
+    assert lower["results"] and lower["gene_variant_lines"] == 1
+    assert not any("carries a variant" in note for note in lower["notes"])
+    # A gene with enough variant lines is ranked and says nothing about an empty ranking.
+    assert top_correlates(gene="VARA", dataset="exome_variants")["gene_variant_lines"] == 12
+    assert not any(
+        "carries a variant" in note for note in top_correlates(gene="VARA", dataset="exome_variants")["notes"]
+    )
+    assert "gene_variant_lines" not in top_correlates(gene="GENEA")
+
+
 def test_dataset_status_carries_the_source_block(store):
     status = dataset_status()
     assert [d["dataset"] for d in status["source"]["datasets"]] == list(DATASETS)

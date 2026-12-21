@@ -273,7 +273,9 @@ def top_correlates(
     status = None if clinical_status is None else choice("clinical_status", clinical_status, CLINICAL_STATUSES)
     drugs, data = require("drug_activity", dataset)
     values = _in_activity_order(drugs, data)
+    exome = dataset == "exome_variants"
     extra_notes: list[str] = []
+    gene_variant_lines = 0
     if nsc is not None:
         query_row = find_compound(drugs, nsc)
         names = data.column("Gene name")
@@ -311,6 +313,7 @@ def top_correlates(
                 f"{gene_row + 1}. correlate_drug_gene reports every row for one compound."
             )
         x = values[gene_row]
+        gene_variant_lines = int((x > 0).sum())
         statuses = drugs.column("Clinical status")
         keep = np.array([i for i, s in enumerate(statuses) if status is None or s == status], dtype=int)
         candidates, labels = drugs.values[keep], "compound"
@@ -318,14 +321,22 @@ def top_correlates(
             "gene": row_label(data, gene_row, numbered=len(gene_rows) > 1),
             "dataset": dataset,
             "ranking": "compounds",
+            **({"gene_variant_lines": gene_variant_lines} if exome else {}),
         }
     r, n = correlate_rows(x, candidates, method)
     tested = (n >= min_lines) & ~np.isnan(r)
-    exome = dataset == "exome_variants"
     if exome:  # count the lines used that carry a variant, and test only genes with enough of them
         carries = candidates > 0 if labels == "gene" else (x > 0)[None, :]
         variant_lines = (carries & ~np.isnan(candidates) & ~np.isnan(x)[None, :]).sum(axis=1)
         tested &= variant_lines >= min_variant_lines
+        if labels == "compound" and gene_variant_lines < min_variant_lines:
+            # Every compound is paired with this one gene, so a gene with too few variant lines empties the ranking.
+            extra_notes.append(
+                f"{gene.strip().upper()} carries a variant in {gene_variant_lines} of the {x.size} cell lines, "
+                f"fewer than min_variant_lines ({min_variant_lines}), so every compound was skipped and the "
+                "ranking is empty. Call again with a lower min_variant_lines to rank the compounds on those "
+                "cell lines, and read the p-values as unreliable for so few variant lines."
+            )
     p = np.where(tested, p_values(r, n), np.nan)
     q = bh_q_values(p)
     order_key = {"both": -np.abs(r), "positive": -r, "negative": r}[direction]
