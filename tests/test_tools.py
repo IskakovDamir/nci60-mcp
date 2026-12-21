@@ -89,8 +89,7 @@ def test_get_molecular_profile_and_peptides(store):
     exome = get_molecular_profile("VARC", dataset="exome_variants")["profiles"][0]
     assert [v["value"] for v in exome["values"][:3]] == [100.0, 0.0, 0.0]
     swath = get_molecular_profile("GENEA", dataset="protein_swath")
-    assert [p["peptide"] for p in swath["profiles"]] == ["1_PEPTIDEA_2"]
-    assert len(get_molecular_profile("GENEA", dataset="protein_swath", all_peptides=True)["profiles"]) == 2
+    assert [p["peptide"] for p in swath["profiles"]] == ["1_PEPTIDEA_2"]  # the row CellMiner did not select is left out
     with pytest.raises(ToolError, match="not in RNA: 5 Platform"):
         get_molecular_profile("NOSUCHGENE")
     with pytest.raises(ToolError, match="'proteome' is not a valid dataset. Valid values: transcript, rnaseq,"):
@@ -315,6 +314,15 @@ async def test_unknown_and_missing_arguments_are_named(store):
         assert "pydantic" not in missing.content[0].text
         fine = await client.call_tool("list_cell_lines", {})
         assert not fine.is_error
+
+
+async def test_get_molecular_profile_has_no_all_peptides_argument(store):
+    # Every row of CellMiner's SWATH file is marked as selected, so the option changed nothing and was removed.
+    async with Client(nci60_mcp.mcp) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        assert list(tools["get_molecular_profile"].input_schema["properties"]) == ["gene", "dataset", "cell_line"]
+        result = await client.call_tool("get_molecular_profile", {"gene": "GENEA", "all_peptides": True})
+        assert result.is_error and "has no argument 'all_peptides'" in result.content[0].text
 
 
 async def test_tools_without_arguments_accept_a_placeholder_argument(store):

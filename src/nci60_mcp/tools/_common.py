@@ -102,8 +102,8 @@ def find_compound(drugs: Dataset, nsc: str | int) -> int:
     return nscs.index(wanted)
 
 
-def find_gene_rows(dataset: Dataset, gene: str, *, all_peptides: bool = False) -> list[int]:
-    """Return the rows for a gene symbol (case does not matter); SWATH keeps the selected peptide unless asked."""
+def find_gene_rows(dataset: Dataset, gene: str) -> list[int]:
+    """Return the rows for a gene symbol (case does not matter); SWATH keeps the peptide CellMiner selected."""
     names = dataset.column("Gene name")
     wanted = gene.strip().upper()
     rows = [i for i, name in enumerate(names) if name and name.upper() == wanted]
@@ -113,7 +113,7 @@ def find_gene_rows(dataset: Dataset, gene: str, *, all_peptides: bool = False) -
             f"{gene!r} is not in {dataset.spec.title} (CellMiner {dataset.meta.get('version')}). "
             "Gene names are HUGO symbols." + (f" Names that start the same way: {close}." if close else "")
         )
-    if dataset.spec.key == "protein_swath" and not all_peptides and "Selected?" in dataset.annotation_columns:
+    if dataset.spec.key == "protein_swath" and "Selected?" in dataset.annotation_columns:
         selected = [i for i in rows if (dataset.column("Selected?")[i] or "").lower() == "yes"]
         rows = selected or rows
     return rows

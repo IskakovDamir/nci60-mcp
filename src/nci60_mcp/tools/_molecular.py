@@ -91,7 +91,7 @@ def _round(value: float, digits: int = 4) -> float | None:
 
 @mcp.tool(annotations=READS_CELLMINER)
 def get_molecular_profile(
-    gene: str, dataset: GeneDataset = "transcript", all_peptides: bool = False, cell_line: str | None = None
+    gene: str, dataset: GeneDataset = "transcript", cell_line: str | None = None
 ) -> dict[str, Any]:
     """Return one gene's values across the NCI-60 cell lines from a CellMiner molecular data set.
 
@@ -103,9 +103,6 @@ def get_molecular_profile(
         'transcript' (5-platform microarray z-scores, default), 'rnaseq' (log2 FPKM + 1), 'exome_variants'
         (CellMiner's summed variant percentage for the gene over its protein-function-affecting variants, 0 to
         100), 'copy_number' (log2 ratio), 'methylation' (beta value) or 'protein_swath' (SWATH log10 peak area).
-    all_peptides : bool
-        For 'protein_swath', also return rows that CellMiner did not mark as the selected peptide of a protein.
-        In CellMiner 2.16 every row of the SWATH file is marked as selected, so the option changes nothing there.
     cell_line : str | None
         Return the value for this cell line only, for example "SF-268", "SF268" or "CNS:SF_268". The line has to be
         one of the 60; `list_cell_lines` gives their names.
@@ -118,7 +115,7 @@ def get_molecular_profile(
     """
     dataset = choice("dataset", dataset, GENE_DATASETS)
     (data,) = require(dataset)
-    rows = find_gene_rows(data, gene, all_peptides=all_peptides)
+    rows = find_gene_rows(data, gene)
     line = None if cell_line is None else find_cell_line(data.meta["cell_lines"], cell_line)
     notes = several_rows_note(data, gene, rows)
     profiles = []
