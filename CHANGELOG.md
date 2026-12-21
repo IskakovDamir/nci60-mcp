@@ -41,3 +41,6 @@ Changes after a second audit on 2026-12-09 by an AI model (Claude) run as a sepa
 Interface choices made on 2026-12-21, before the first release:
 
 - `get_molecular_profile` no longer takes `all_peptides`. All 3,171 rows of the SWATH file of CellMiner 2.16 are marked as selected, so the option changed nothing. An argument can be added in a later version without breaking a client, and removing one after a release would break the clients that send it. The tools still use the selected row of each protein.
+- `top_correlates` keeps 3 as the default of `min_variant_lines` for exome rankings. 6,885 of the 9,307 exome genes of CellMiner 2.16 carry a variant in one or two cell lines, and p-values from the t distribution are unreliable for a correlation that rests on so few lines. An empty ranking says how to call again with a lower minimum.
+- `get_almanac_combination` keeps returning a list under `records`. CellMiner 2.16 lists 113 of its 5,242 pairs twice, once for each order of the two compounds and with different scores, and a single record would hide one of the two rows.
+- `nci60-mcp -h` keeps showing the help text, which is what `-h` means for most command line tools. The host for streamable HTTP is set with `--host`.
