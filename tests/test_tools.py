@@ -315,8 +315,16 @@ async def test_unknown_and_missing_arguments_are_named(store):
         assert "pydantic" not in missing.content[0].text
         fine = await client.call_tool("list_cell_lines", {})
         assert not fine.is_error
-        extra = await client.call_tool("list_cell_lines", {"cell_line": "SF-268"})
-        assert extra.is_error and "It takes no arguments." in extra.content[0].text
+
+
+async def test_tools_without_arguments_accept_a_placeholder_argument(store):
+    # Some MCP clients send a placeholder argument to a tool that takes none. A misspelt name cannot change the
+    # answer of such a tool, so the argument is ignored there.
+    async with Client(nci60_mcp.mcp) as client:
+        for name in ("list_cell_lines", "dataset_status"):
+            result = await client.call_tool(name, {"random_string": "dummy"})
+            assert not result.is_error, (name, result.content[0].text)
+            assert result.structured_content["source"]
 
 
 def test_cell_line_filter_accepts_the_common_spellings(store):

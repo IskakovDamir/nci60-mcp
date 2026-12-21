@@ -23,7 +23,9 @@ async def check_argument_names(ctx: ServerRequestContext[Any, Any], call_next: C
     """Answer a tool call that misnames or omits an argument with a message that lists the tool's arguments.
 
     The MCP SDK drops arguments a tool does not have, so a misspelt name (``data_set`` for ``dataset``) would run
-    the tool with the default value and return an answer to a question that was not asked.
+    the tool with the default value and return an answer to a question that was not asked. A tool without
+    arguments has no default to fall back on, and some clients send a placeholder argument to such a tool, so
+    unknown names are let through there.
     """
     if ctx.method == "tools/call" and ctx.params:
         given = ctx.params.get("arguments") or {}
@@ -31,7 +33,7 @@ async def check_argument_names(ctx: ServerRequestContext[Any, Any], call_next: C
             if tool.name != ctx.params.get("name"):
                 continue
             known = list(tool.input_schema.get("properties", {}))
-            unknown = [name for name in given if name not in known]
+            unknown = [name for name in given if name not in known] if known else []
             absent = [name for name in tool.input_schema.get("required", []) if name not in given]
             if unknown:
                 problem = f"{tool.name} has no argument {', '.join(repr(name) for name in unknown)}."
@@ -39,7 +41,7 @@ async def check_argument_names(ctx: ServerRequestContext[Any, Any], call_next: C
                 problem = f"{tool.name} needs the argument {', '.join(repr(name) for name in absent)}."
             else:
                 break
-            listing = f"Its arguments are: {', '.join(known)}." if known else "It takes no arguments."
+            listing = f"Its arguments are: {', '.join(known)}."
             return CallToolResult(content=[TextContent(type="text", text=f"{problem} {listing}")], is_error=True)
     return await call_next(ctx)
 
