@@ -239,8 +239,12 @@ def test_two_tool_calls_at_once_start_one_download(isolated_cache, cellminer, mo
         assert store.status["stage"] in ("starting", "downloading"), store.status
         assert status_dict(store)["background"]["stage"] in ("starting", "downloading")
     finally:
+        # Let the download finish before the test ends, also when an assertion above failed. A thread still running
+        # after the test would find the cache folder once the test's setting is undone, which is the user's own cache.
         answered.set()
-    store._thread.join(timeout=30)
+        for thread in (store._thread, *calls):
+            if thread is not None:
+                thread.join(timeout=30)
     assert store.status["stage"] == "done", store.status
     assert len(cellminer.requests) == 1
     assert store.require(["drug_activity"])[0].spec.key == "drug_activity"
@@ -268,7 +272,7 @@ def test_require_starts_again_while_the_thread_of_a_failed_download_is_ending(is
             store.require(["almanac"])
     finally:
         ending.set()
-    store._thread.join(timeout=30)
+        store._thread.join(timeout=30)
     assert store.status["stage"] == "done", store.status
 
 
