@@ -1,0 +1,68 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file. CellMiner asks users of its data to cite the two CellMiner papers listed in README.md and in the references of this file."
+type: software
+title: "nci60-mcp"
+abstract: "An MCP server that gives AI agents the NCI-60 cancer cell line panel as published by NCI's CellMiner database, with compound activity across the 60 cell lines, molecular profiles of genes, correlations between compound activity and those profiles, and NCI-ALMANAC drug combination scores. It is an independent project with no affiliation with the US National Cancer Institute, and it downloads CellMiner's files on the user's machine without redistributing them."
+authors:
+  - given-names: Damir
+    family-names: Iskakov
+repository-code: "https://github.com/IskakovDamir/nci60-mcp"
+license: MIT
+keywords:
+  - mcp
+  - NCI-60
+  - CellMiner
+  - cancer cell lines
+  - pharmacogenomics
+  - drug response
+references:
+  - type: article
+    authors:
+      - given-names: Uma T.
+        family-names: Shankavaram
+      - given-names: Sudhir
+        family-names: Varma
+      - given-names: David
+        family-names: Kane
+      - given-names: Margot
+        family-names: Sunshine
+      - given-names: Krishna K.
+        family-names: Chary
+      - given-names: William C.
+        family-names: Reinhold
+      - given-names: Yves
+        family-names: Pommier
+      - given-names: John N.
+        family-names: Weinstein
+    title: "CellMiner: a relational database and query tool for the NCI-60 cancer cell lines"
+    journal: "BMC Genomics"
+    year: 2009
+    volume: 10
+    start: "277"
+    doi: "10.1186/1471-2164-10-277"
+  - type: article
+    authors:
+      - given-names: William C.
+        family-names: Reinhold
+      - given-names: Margot
+        family-names: Sunshine
+      - given-names: Hongfang
+        family-names: Liu
+      - given-names: Sudhir
+        family-names: Varma
+      - given-names: Kurt W.
+        family-names: Kohn
+      - given-names: Joel
+        family-names: Morris
+      - given-names: James
+        family-names: Doroshow
+      - given-names: Yves
+        family-names: Pommier
+    title: "CellMiner: a web-based suite of genomic and pharmacologic tools to explore transcript and drug patterns in the NCI-60 cell line set"
+    journal: "Cancer Research"
+    year: 2012
+    volume: 72
+    issue: "14"
+    start: "3499"
+    end: "3511"
+    doi: "10.1158/0008-5472.CAN-12-1370"
