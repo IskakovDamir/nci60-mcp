@@ -9,7 +9,7 @@ import numpy as np
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from nci60_mcp._datasets import CELL_LINE_ALIASES, Dataset, cell_line_index, get_store
+from nci60_mcp._datasets import CELL_LINE_ALIASES, CELL_LINE_NAME_ALIASES, Dataset, cell_line_index, get_store
 from nci60_mcp._tables import cell_line_key
 
 
@@ -175,7 +175,7 @@ def cell_line_facts(names: list[str]) -> list[dict[str, Any] | None]:
 
 
 def find_cell_line(names: list[str], cell_line: str) -> int:
-    """Return the position of a cell line given in a common spelling ("SF-268", "SF268", "CNS:SF_268")."""
+    """Return the position of a cell line given in a common spelling ("SF-268", "SF268", "CNS:SF_268", "H460")."""
     lookup: dict[str, int] = {}
     for index, name in enumerate(names):
         full, short = cell_line_key(name), cell_line_key(name.partition(":")[2])
@@ -183,6 +183,11 @@ def find_cell_line(names: list[str], cell_line: str) -> int:
         for spelling in spellings:  # with the tissue prefix, then without it
             lookup.setdefault(spelling, index)
             lookup.setdefault(spelling[len(full) - len(short) :], index)
+    # The other names of the same lines come last, so that CellMiner's own names always win.
+    for alias, target in CELL_LINE_NAME_ALIASES.items():
+        index = lookup.get(cell_line_key(target))
+        if index is not None:
+            lookup.setdefault(alias, index)
     wanted = cell_line_key(cell_line)
     if wanted not in lookup:
         raise ToolError(

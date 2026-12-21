@@ -22,6 +22,15 @@ def test_one_version_in_the_package_the_registry_file_and_the_cli():
     assert CliRunner().invoke(run_app, ["--version"]).output.strip() == declared
 
 
+def test_the_readme_states_the_number_of_other_cell_line_names():
+    from pathlib import Path
+
+    from nci60_mcp._datasets import CELL_LINE_NAME_ALIASES
+
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    assert f"holds {len(CELL_LINE_NAME_ALIASES)} entries" in readme
+
+
 def test_cli_download_and_status(monkeypatch, cellminer):
     from click.testing import CliRunner
 

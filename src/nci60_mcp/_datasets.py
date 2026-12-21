@@ -31,6 +31,82 @@ PARSER_VERSION = 1
 # Spellings in the cell line metadata sheet that differ from the data tables beyond punctuation.
 CELL_LINE_ALIASES = {"LEHL60": "LEHL60TB", "LCA549": "LCA549ATCC"}
 
+# Other names for the same cell lines, so that a tool accepts the spellings people and papers use (for example
+# "786-O" with the letter O for CellMiner's "RE:786-0", "H460" for "LC:NCI-H460" and DTP's "MDA-MB-231/ATCC").
+# The keys are names put through `cell_line_key`, which removes punctuation and case; the values are the names
+# CellMiner uses in its data tables. Sources, read on 2026-12-21:
+#
+#   * Cellosaurus release 57.0 of 2026-10-22 (CC BY 4.0, https://www.cellosaurus.org), the synonym list of each cell
+#     line whose comments say it is part of the NCI-60 cancer cell line panel.
+#   * The NCI-60 screen's own cell line list from the Developmental Therapeutics Program, page last updated
+#     2015-05-08, read in the Internet Archive's copy of 2024-12-17 because the address now leads to a general page
+#     (https://web.archive.org/web/20241217075505/https://dtp.cancer.gov/discovery_development/nci-60/cell_list.htm).
+#     It gives "MDA-MB-231/ATCC" and lists MDA-N under breast.
+#   * CellMiner's own cell line metadata, which says MDA-MB-435 was derived from the pleural effusion of a patient
+#     with breast cancer and MDA-N from MDA-MB-435, hence "BR:MDA-MB-435" and "BR:MDA-N" with the breast prefix.
+#
+# Kept are other names of the same cell line: short forms, older names, and the spellings of these sources. Left out
+# are names of a derived or qualified stock (MCF7/WT, HCT-116/parental, RPMI-8226/S and the like), names of under
+# three characters, names of lines outside CellMiner's 60 (DTP's list also holds MDA-MB-468 and lines of earlier
+# panels), and any name that could mean more than one of the 60. `tests/test_tools.py` checks that every name has at
+# least three characters, points at one of the 60, and repeats no spelling that CellMiner's own names already give.
+CELL_LINE_NAME_ALIASES = {
+    "578T": "BR:HS 578T",
+    "HS578": "BR:HS 578T",
+    "MDAMB231ATCC": "BR:MDA-MB-231",
+    "MDA231": "BR:MDA-MB-231",
+    "MB231": "BR:MDA-MB-231",
+    "U251MG": "CNS:U251",
+    "251MG": "CNS:U251",
+    "CO205": "CO:COLO 205",
+    "A549": "LC:A549/ATCC",
+    "NCIA549": "LC:A549/ATCC",
+    "H226": "LC:NCI-H226",
+    "HUT226": "LC:NCI-H226",
+    "H23": "LC:NCI-H23",
+    "H322M": "LC:NCI-H322M",
+    "H460": "LC:NCI-H460",
+    "NCI460": "LC:NCI-H460",
+    "NCIHUT460": "LC:NCI-H460",
+    "H522": "LC:NCI-H522",
+    "NCI522": "LC:NCI-H522",
+    "CEM": "LE:CCRF-CEM",
+    "CCRF": "LE:CCRF-CEM",
+    "CEMCCRF": "LE:CCRF-CEM",
+    "8226": "LE:RPMI-8226",
+    "SR786": "LE:SR",
+    "LOX": "ME:LOX IMVI",
+    "M14MEL": "ME:M14",
+    "UCLASOM14": "ME:M14",
+    "MDA435": "ME:MDA-MB-435",
+    "BRMDAMB435": "ME:MDA-MB-435",
+    "BRMDAN": "ME:MDA-N",
+    "SKML2": "ME:SK-MEL-2",
+    "SKML28": "ME:SK-MEL-28",
+    "SK28": "ME:SK-MEL-28",
+    "IGROV": "OV:IGROV1",
+    "OV1P": "OV:IGROV1",
+    "ADRRES": "OV:NCI/ADR-RES",
+    "MCF7ADR": "OV:NCI/ADR-RES",
+    "MCF7ADRR": "OV:NCI/ADR-RES",
+    "MCF7ADRRES": "OV:NCI/ADR-RES",
+    "OVCAR8ADR": "OV:NCI/ADR-RES",
+    "NIHOVCAR3": "OV:OVCAR-3",
+    "NIHOVCAR4": "OV:OVCAR-4",
+    "NIHOVCAR5": "OV:OVCAR-5",
+    "OVCA5": "OV:OVCAR-5",
+    "NIHOVCAR8": "OV:OVCAR-8",
+    "OVCA8": "OV:OVCAR-8",
+    "SKO3": "OV:SK-OV-3",
+    "786O": "RE:786-0",
+    "786ORCC": "RE:786-0",
+    "RCC786O": "RE:786-0",
+    "RCC7860": "RE:786-0",
+    "RXF393L": "RE:RXF 393",
+    "RXF393NL": "RE:RXF 393",
+    "U031": "RE:UO-31",
+}
+
 Kind = Literal["compound", "gene", "combination"]
 
 

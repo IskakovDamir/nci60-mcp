@@ -329,6 +329,41 @@ def test_cell_line_filter_accepts_the_common_spellings(store):
     assert len(get_molecular_profile("GENEA")["profiles"][0]["values"]) == 60
 
 
+def test_cell_line_filter_accepts_the_usual_other_names(store):
+    full = get_drug_activity("900001")
+    for spelling, cellminer_name in (
+        ("786-O", "RE:786-0"),  # CellMiner writes the renal line with a zero, everyone else with the letter O
+        ("H460", "LC:NCI-H460"),
+        ("MDA-MB-231/ATCC", "BR:MDA-MB-231"),  # the name of DTP's own NCI-60 screen list
+        ("NIH:OVCAR-3", "OV:OVCAR-3"),
+        ("U-251MG", "CNS:U251"),
+        ("MCF7-ADR-RES", "OV:NCI/ADR-RES"),  # the name this line carried before OVCAR-8 was shown to be its parent
+        ("SR-786", "LE:SR"),
+        ("BR:MDA-N", "ME:MDA-N"),  # DTP's screen list puts MDA-N under breast
+    ):
+        one = get_drug_activity("900001", cell_line=spelling)
+        assert one["cell_line"] == cellminer_name, spelling
+        assert one["activity"] == [full["activity"][CELL_LINES.index(cellminer_name)]]
+    assert get_molecular_profile("GENEA", cell_line="h460")["cell_line"] == "LC:NCI-H460"
+
+
+def test_every_other_name_means_one_cell_line_of_the_panel(store):
+    from nci60_mcp._datasets import CELL_LINE_NAME_ALIASES
+    from nci60_mcp._tables import cell_line_key
+
+    names = {cell_line_key(name): name for name in CELL_LINES}
+    short = {cell_line_key(name.partition(":")[2]): name for name in CELL_LINES}
+    for alias, target in CELL_LINE_NAME_ALIASES.items():
+        assert target in CELL_LINES, (alias, target)
+        assert alias == cell_line_key(alias) and len(alias) >= 3, alias
+        # An alias that CellMiner's own names already cover would be a second, silent rule for the same name.
+        assert alias not in names and alias not in short, alias
+        assert get_drug_activity("900001", cell_line=alias)["cell_line"] == target, alias
+    # MDA-MB-468 and the lines of earlier panels are on DTP's list and outside CellMiner's 60.
+    with pytest.raises(ToolError, match="not one of the 60"):
+        get_drug_activity("900001", cell_line="MDA-MB-468")
+
+
 def test_cell_line_outside_the_panel_is_refused(store):
     with pytest.raises(ToolError, match="'HeLa' is not one of the 60 NCI-60 cell lines"):
         get_drug_activity("900001", cell_line="HeLa")
