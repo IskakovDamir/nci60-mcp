@@ -28,3 +28,7 @@ Changes after an audit on 2026-12-09 by an AI model (Claude) run as a separate r
 - `nci60-mcp -h` shows the help text. The short form `-h` for `--host` is gone.
 - The key `values_mean` of `get_molecular_profile` is now `value_description`.
 - The package version is 0.1.0 in `pyproject.toml`, `nci60-mcp --version` and `server.json`.
+
+Changes after a second audit on 2026-12-21 by an AI model (Claude) run as a separate reviewer:
+
+- Two tool calls served at the same time in one session report the state of the download correctly. One call at a time decides whether to start a download, and the second is told "Still downloading CellMiner data" with the progress; it used to read "Another process is downloading CellMiner data" with this server's own process id. A download that this server's process holds is described as this server's own. A call that arrives while the thread of a failed download is ending starts a new attempt, where it used to report the failed download as still running.

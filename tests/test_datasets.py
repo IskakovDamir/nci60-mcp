@@ -3,12 +3,14 @@ import math
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import numpy as np
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
+from nci60_mcp import _datasets
 from nci60_mcp._datasets import DATASETS, DatasetStore, FetchLock, cell_line_index, status_dict
 
 from .synthetic import CELL_LINES, DRUG_A, GENE_A
@@ -197,6 +199,77 @@ def test_require_says_so_when_another_process_is_downloading(isolated_cache, cel
     assert "started downloading" not in str(error.value) and f"process id {other_download.pid}," in str(error.value)
     assert store._thread is None and store.status == {"stage": "idle"}
     assert cellminer.requests == []
+
+
+def test_two_tool_calls_at_once_start_one_download(isolated_cache, cellminer, monkeypatch):
+    # A slow cache folder widens the moment between the check for a running download and its start, and CellMiner
+    # answers only after both calls have theirs, so the download is running while the answers are read.
+    plain_cache_dir, plain_handler, answered = _datasets.cache_dir, cellminer.handler, threading.Event()
+
+    def slow_cache_dir():
+        time.sleep(0.02)
+        return plain_cache_dir()
+
+    def late_handler(request):
+        answered.wait(timeout=30)
+        return plain_handler(request)
+
+    monkeypatch.setattr(_datasets, "cache_dir", slow_cache_dir)
+    cellminer.handler = late_handler
+    store = DatasetStore(http=cellminer.client())
+    together, messages = threading.Barrier(2), []
+
+    def call():
+        together.wait(timeout=30)
+        try:
+            store.require(["drug_activity"])
+        except ToolError as error:
+            messages.append(str(error))
+
+    calls = [threading.Thread(target=call) for _ in range(2)]
+    for thread in calls:
+        thread.start()
+    for thread in calls:
+        thread.join(timeout=30)
+    try:
+        first, second = sorted(messages, key=lambda message: "started downloading" not in message)
+        assert "started downloading" in first
+        assert second.startswith("Still downloading CellMiner data ("), second
+        assert "failed" not in second and "process" not in second
+        assert store.status["stage"] in ("starting", "downloading"), store.status
+        assert status_dict(store)["background"]["stage"] in ("starting", "downloading")
+    finally:
+        answered.set()
+    store._thread.join(timeout=30)
+    assert store.status["stage"] == "done", store.status
+    assert len(cellminer.requests) == 1
+    assert store.require(["drug_activity"])[0].spec.key == "drug_activity"
+
+
+def test_require_names_this_server_when_its_own_process_holds_the_lock(isolated_cache, cellminer):
+    store = DatasetStore(http=cellminer.client())
+    with FetchLock(isolated_cache):  # a download in this process that this store did not start
+        with pytest.raises(ToolError, match="This server is already downloading CellMiner data") as error:
+            store.require(["almanac"])
+    assert "Another process" not in str(error.value) and "process id" not in str(error.value)
+    assert store._thread is None and store.status == {"stage": "idle"} and cellminer.requests == []
+
+
+def test_require_starts_again_while_the_thread_of_a_failed_download_is_ending(isolated_cache, cellminer):
+    # The download thread sets the status and ends a moment later. A call in that moment must not read
+    # "Still downloading (failed)".
+    store = DatasetStore(http=cellminer.client())
+    ending = threading.Event()
+    store._thread = threading.Thread(target=ending.wait, args=(30,), daemon=True)
+    store._thread.start()
+    store.status = {"stage": "failed", "error": "CellMiner did not answer"}
+    try:
+        with pytest.raises(ToolError, match="started downloading .*previous attempt failed: CellMiner did not answer"):
+            store.require(["almanac"])
+    finally:
+        ending.set()
+    store._thread.join(timeout=30)
+    assert store.status["stage"] == "done", store.status
 
 
 def test_status_lists_ready_datasets(store):

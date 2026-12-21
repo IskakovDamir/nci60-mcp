@@ -240,6 +240,9 @@ class DatasetStore:
         self.http = http
         self._loaded: dict[str, Dataset] = {}
         self._lock = threading.Lock()
+        # Taken while one call decides whether to start a download, so that two tool calls served at the same time
+        # agree on which of them starts it and what the other one is told.
+        self._starting = threading.Lock()
         self._thread: threading.Thread | None = None
         self.status: dict[str, Any] = {"stage": "idle"}
 
@@ -367,6 +370,9 @@ class DatasetStore:
     # Background work ---------------------------------------------------------------------------------------------
     def _run(self, keys: list[str], lock: FetchLock) -> None:
         """Download ``keys`` under ``lock``, which the caller has taken, then give the lock back."""
+        # The status is written before the lock goes back, so that a call which sees the lock free never reads a
+        # stage of "downloading" for work that has ended.
+        outcome: dict[str, Any] = {"stage": "failed", "error": "the download thread stopped before it was finished"}
         try:
             for number, key in enumerate(keys, 1):
                 if self.is_ready(key):
@@ -382,8 +388,16 @@ class DatasetStore:
         except Exception as exc:  # noqa: BLE001 - reported to the agent through the status
             outcome = {"stage": "failed", "error": str(exc)}
         finally:
+            self.status = {**outcome, "finished_at": utc_now()}
             lock.release()
-        self.status = {**outcome, "finished_at": utc_now()}
+
+    def _downloading(self) -> bool:
+        """Whether the background download that this store started is still running."""
+        thread = self._thread
+        if thread is None or not thread.is_alive():
+            return False
+        # A thread that has written its outcome is on its last lines, and the next call starts its own download.
+        return self.status.get("stage") in ("starting", "downloading")
 
     def require(self, keys: list[str]) -> list[Dataset]:
         """Return the data sets, or start downloading the missing ones in the background and explain the wait."""
@@ -395,23 +409,25 @@ class DatasetStore:
                 f"The CellMiner data sets {missing} are not on this machine. Run `nci60-mcp download "
                 f"{' '.join(missing)}` in a terminal first."
             )
-        running = self._thread is not None and self._thread.is_alive()
-        if running:
-            raise ToolError(
-                f"Still downloading CellMiner data ({self.describe()}). Call the tool again in a minute or two."
-            )
-        # The lock is taken here and handed to the download thread, so the thread never has to compete for it.
-        lock = FetchLock(cache_dir())
-        holder = lock.acquire()
-        if holder is not None:
-            raise ToolError(
-                f"This tool needs CellMiner data that is not on this machine yet ({', '.join(missing)}). "
-                f"{lock.busy_message(holder)} Call the tool again in a few minutes."
-            )
-        previous = self.status
-        self._thread = threading.Thread(target=self._run, args=(missing, lock), name="nci60-download", daemon=True)
-        self.status = {"stage": "starting", "datasets": missing}
-        self._thread.start()
+        # Two tool calls can run at the same time in one session. One of them at a time goes through the decision
+        # below, so that the second reads the state the first left and is told about that download.
+        with self._starting:
+            if self._downloading():
+                raise ToolError(
+                    f"Still downloading CellMiner data ({self.describe()}). Call the tool again in a minute or two."
+                )
+            # The lock is taken here and handed to the download thread, so the thread never has to compete for it.
+            lock = FetchLock(cache_dir())
+            holder = lock.acquire()
+            if holder is not None:
+                raise ToolError(
+                    f"This tool needs CellMiner data that is not on this machine yet ({', '.join(missing)}). "
+                    f"{lock.busy_message(holder)} Call the tool again in a few minutes."
+                )
+            previous = self.status
+            self._thread = threading.Thread(target=self._run, args=(missing, lock), name="nci60-download", daemon=True)
+            self.status = {"stage": "starting", "datasets": missing}
+            self._thread.start()
         sizes = ", ".join(f"{k}" for k in missing)
         retry = f" The previous attempt failed: {previous.get('error')}." if previous.get("stage") == "failed" else ""
         raise ToolError(
@@ -518,7 +534,12 @@ class FetchLock:
         return info if isinstance(info, dict) else {}
 
     def busy_message(self, holder: dict[str, Any]) -> str:
-        """Describe the download that holds the lock."""
+        """Describe the download that holds the lock, which may be one this server itself started."""
+        if holder.get("pid") == os.getpid():
+            started = f" (started {holder.get('started_at')})" if holder.get("started_at") else ""
+            return (
+                f"This server is already downloading CellMiner data into this cache{started}. Lock file: {self.path}."
+            )
         owner = f" (process id {holder['pid']}, started {holder.get('started_at')})" if holder.get("pid") else ""
         return f"Another process is downloading CellMiner data into this cache{owner}. Lock file: {self.path}."
 
