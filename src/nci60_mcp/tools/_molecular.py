@@ -254,7 +254,8 @@ def top_correlates(
     -------
     dict
         The query, how many features were tested, the ranked results with r, n, p-value and q-value (and
-        `variant_lines` for exome data), notes and the source block.
+        `variant_lines` for exome data), notes and the source block. An exome ranking of compounds also gives
+        `gene_variant_lines`, the number of cell lines in which the gene carries a variant.
     """
     if (nsc is None) == (gene is None):
         raise ToolError("Give exactly one of nsc (to rank genes) and gene (to rank compounds).")
@@ -326,7 +327,13 @@ def top_correlates(
         carries = candidates > 0 if labels == "gene" else (x > 0)[None, :]
         variant_lines = (carries & ~np.isnan(candidates) & ~np.isnan(x)[None, :]).sum(axis=1)
         tested &= variant_lines >= min_variant_lines
-        if labels == "compound" and gene_variant_lines < min_variant_lines:
+        if labels == "compound" and gene_variant_lines == 0:
+            # A profile of 0 in every line is constant, so no minimum of 1 or more can rank compounds against it.
+            extra_notes.append(
+                f"{gene.strip().upper()} carries no variant in any of the {x.size} cell lines, so its profile is "
+                "constant and no compound can be ranked against it, whatever the value of min_variant_lines."
+            )
+        elif labels == "compound" and gene_variant_lines < min_variant_lines:
             # Every compound is paired with this one gene, so a gene with too few variant lines empties the ranking.
             extra_notes.append(
                 f"{gene.strip().upper()} carries a variant in {gene_variant_lines} of the {x.size} cell lines, "

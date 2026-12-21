@@ -491,6 +491,25 @@ def test_an_empty_exome_ranking_of_compounds_says_why(store):
     assert "gene_variant_lines" not in top_correlates(gene="GENEA")
 
 
+def test_an_exome_gene_without_a_variant_line_gets_no_advice_to_lower_the_minimum(store, tmp_path, monkeypatch):
+    # A gene with no variant line has a constant profile of 0, so no value of min_variant_lines (at least 1) can rank
+    # compounds against it, and the note must not suggest calling again with a lower one.
+    from . import synthetic
+
+    monkeypatch.setitem(synthetic.EXOME_VARIANT_LINES, "VARE", [])
+    archive = dataset_zip(tmp_path / "exome.zip", "DNA__Exome.xls", synthetic.exome_workbook)
+    store.install("exome_variants", archive, source={"url": DATASETS["exome_variants"].url, "downloaded_at": "2030"})
+    for minimum in (1, 3):
+        empty = top_correlates(gene="VARE", dataset="exome_variants", min_variant_lines=minimum)
+        assert empty["results"] == [] and empty["gene_variant_lines"] == 0
+        reason = [note for note in empty["notes"] if note.startswith("VARE carries no variant")]
+        assert reason and "any of the 60 cell lines" in reason[0], empty["notes"]
+        assert not any("Call again" in note for note in empty["notes"]), empty["notes"]
+    # VARB, with one variant line, still gets the advice.
+    one = top_correlates(gene="VARB", dataset="exome_variants")
+    assert any("Call again with a lower min_variant_lines" in note for note in one["notes"])
+
+
 def test_dataset_status_carries_the_source_block(store):
     status = dataset_status()
     assert [d["dataset"] for d in status["source"]["datasets"]] == list(DATASETS)
