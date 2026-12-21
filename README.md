@@ -57,6 +57,28 @@ claude mcp add nci60 -- uvx --from git+https://github.com/IskakovDamir/nci60-mcp
 
 Cursor: put the same `mcpServers` block as for Claude Desktop into `.cursor/mcp.json` in your project, or into `~/.cursor/mcp.json` for all projects.
 
+## A first question
+
+The first `uvx` run builds the server from GitHub: on 2026-12-21, with an empty uv cache, that took 58 seconds (38 packages), and later runs started in 3.5 to 4.5 seconds. The question below needs two of the eight data sets, and this command fetches them and fills the uv cache before you ask:
+
+```bash
+uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp download drug_activity transcript
+```
+
+On 2026-12-21 the download and parsing of the two ZIP files (9.0 MB and 14.9 MB) took 27 seconds in one run and 72 seconds in another a few minutes later, and the first run of this command, which also builds the package, took 96 seconds in all. CellMiner's server is sometimes much slower (see Install). Without this step the first tool call starts downloading the data sets that tool needs in the background, and the server's answer asks the agent to call the tool again shortly, warning that this can take a few minutes.
+
+Then ask your agent: "Across the NCI-60 cell lines, which genes' transcript expression correlates most strongly with the activity of topotecan?" An agent can answer it with `search_compounds(query="topotecan")`, which puts NSC 609699 first (topotecan hydrochloride, 19 of 20 experiments pass quality control), and `top_correlates(nsc="609699", limit=5)`, which ranks every gene of the default `transcript` data set by the absolute value of r. Both tools were called by a script through an MCP client on 2026-12-21, so no model chose the calls or produced the values below. On CellMiner 2.16 (files dated 10-28-2026) `top_correlates` tested 26,178 genes and returned these five:
+
+| Gene | r | n | q-value |
+|---|---|---|---|
+| SLFN11 | 0.7762 | 60 | 8.36e-9 |
+| STRADA | 0.5134 | 60 | 0.227 |
+| TMEM51-AS1 | -0.5098 | 60 | 0.227 |
+| BAIAP2L1 | -0.5077 | 60 | 0.227 |
+| TGFBR3 | -0.4866 | 60 | 0.357 |
+
+The next four genes have q-values of 0.227 or 0.357. A positive r means that lines with more SLFN11 transcript tend to be more sensitive to topotecan. As the caveat in each answer's `source` block says, a correlation across these 60 cultured cancer cell lines is an association within the panel, often shaped by tissue of origin, and says nothing by itself about cause or about response in patients. The values come from the CellMiner files on your machine and can change after a CellMiner release changes either file; the server keeps the downloaded files until you run `nci60-mcp download --all --force`.
+
 ## Tools
 
 The example results come from CellMiner 2.16 (files dated 10-28-2026), computed on 2026-12-09.
