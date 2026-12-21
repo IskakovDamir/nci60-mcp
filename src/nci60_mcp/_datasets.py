@@ -42,8 +42,9 @@ CELL_LINE_ALIASES = {"LEHL60": "LEHL60TB", "LCA549": "LCA549ATCC"}
 #     2015-05-08, read in the Internet Archive's copy of 2024-12-17 because the address now leads to a general page
 #     (https://web.archive.org/web/20241217075505/https://dtp.cancer.gov/discovery_development/nci-60/cell_list.htm).
 #     It gives "MDA-MB-231/ATCC" and lists MDA-N under breast.
-#   * CellMiner's own cell line metadata, which says MDA-MB-435 was derived from the pleural effusion of a patient
-#     with breast cancer and MDA-N from MDA-MB-435, hence "BR:MDA-MB-435" and "BR:MDA-N" with the breast prefix.
+#   * CellMiner's own cell line metadata, which says MDA-MB-435 was apparently derived from the pleural effusion of
+#     a patient with breast cancer (its molecular profiles being characteristic of melanoma) and MDA-N from
+#     MDA-MB-435, hence "BR:MDA-MB-435" and "BR:MDA-N" with the breast prefix.
 #
 # Kept are other names of the same cell line: short forms, older names, and the spellings of these sources. Left out
 # are names of a derived or qualified stock (MCF7/WT, HCT-116/parental, RPMI-8226/S and the like), names of under
