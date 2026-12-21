@@ -125,12 +125,14 @@ def gene_workbook(
 
 
 # Lines that carry a variant in the invented exome genes: the 12 lines most sensitive to DRUG_A, then 1, 2 and 3 lines.
+# VARD's first line is the fourth, where Fakeplatin has no value, so only two of its variant lines pair with Fakeplatin.
 EXOME_VARIANT_LINES = {
     "VARA": [int(i) for i in np.argsort(-DRUG_A)[:12]],
     "VARB": [int(np.argmax(DRUG_A))],
     "VARC": [0, 30],
-    "VARD": [1, 20, 40],
+    "VARD": [3, 20, 40],
 }
+assert 3 not in EXOME_VARIANT_LINES["VARA"]
 
 
 def exome_workbook(path: Path) -> None:

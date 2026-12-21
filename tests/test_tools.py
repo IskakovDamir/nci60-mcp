@@ -214,10 +214,18 @@ def test_note_where_cellminer_counts_a_missing_value_as_zero(store):
     assert _mentions_zero_rule(correlate_drug_gene("900001", "GENEA", dataset="copy_number"))
     assert _mentions_zero_rule(correlate_drug_gene("900001", "GENEB", dataset="protein_swath"))
     assert not _mentions_zero_rule(correlate_drug_gene("900001", "GENEB", dataset="copy_number"))  # no missing value
-    assert not _mentions_zero_rule(correlate_drug_gene("900001", "GENEA", dataset="transcript"))
     assert _mentions_zero_rule(top_correlates(nsc="900001", dataset="copy_number"))
     assert _mentions_zero_rule(top_correlates(gene="GENEA", dataset="protein_swath"))
-    assert not _mentions_zero_rule(top_correlates(nsc="900001", dataset="transcript"))
+    # CellMiner's web tool leaves the line out in the four other data sets, so their answers never carry the note.
+    for dataset, gene in (
+        ("transcript", "GENEA"),
+        ("rnaseq", "GENEA"),
+        ("methylation", "GENEA"),
+        ("exome_variants", "VARA"),
+    ):
+        assert not _mentions_zero_rule(correlate_drug_gene("900001", gene, dataset=dataset)), dataset
+        assert not _mentions_zero_rule(top_correlates(nsc="900001", dataset=dataset)), dataset
+        assert not _mentions_zero_rule(top_correlates(gene=gene, dataset=dataset)), dataset
 
 
 def test_rows_of_a_gene_listed_twice_are_told_apart(store):
@@ -371,25 +379,30 @@ def test_cell_line_outside_the_panel_is_refused(store):
         get_molecular_profile("GENEA", cell_line="XYZ-1")
 
 
-def test_short_cell_line_names_are_unique():
-    from nci60_mcp._tables import cell_line_key
+def test_each_cell_line_is_found_under_its_own_name_with_or_without_the_tissue_prefix():
+    from nci60_mcp.tools._common import find_cell_line
 
-    assert len({cell_line_key(name.partition(":")[2]) for name in CELL_LINES}) == 60
+    # CELL_LINES holds CellMiner's 60 names. Every name, and every name without its prefix, has to find its own line.
+    for index, name in enumerate(CELL_LINES):
+        assert find_cell_line(CELL_LINES, name) == index, name
+        assert find_cell_line(CELL_LINES, name.partition(":")[2]) == index, name
 
 
-def _install_transcript_with_reversed_columns(store, tmp_path):
-    reverse = list(range(59, -1, -1))
-    build = lambda path: gene_workbook(path, "RNA: 5 Platform Gene Transcript", order=reverse)
-    archive = dataset_zip(tmp_path / "reversed.zip", "RNA__5_Platform.xls", build)
+def _install_transcript_with_rotated_columns(store, tmp_path):
+    # A rotation by 7 columns: its inverse is a rotation by 53, so pairing the lines the wrong way round gives other
+    # values. A reversal would not show that, since reversing twice restores the order.
+    rotate = [(i + 7) % 60 for i in range(60)]
+    build = lambda path: gene_workbook(path, "RNA: 5 Platform Gene Transcript", order=rotate)
+    archive = dataset_zip(tmp_path / "rotated.zip", "RNA__5_Platform.xls", build)
     store.install("transcript", archive, source={"url": DATASETS["transcript"].url, "downloaded_at": "2030-01-02"})
-    assert store.load("transcript").meta["cell_lines"] == CELL_LINES[::-1]
+    assert store.load("transcript").meta["cell_lines"] == CELL_LINES[7:] + CELL_LINES[:7]
 
 
 def test_correlations_pair_cell_lines_by_name_when_two_files_order_them_differently(store, tmp_path):
     one = correlate_drug_gene("900001", "GENEA")["correlations"][0]
     genes = top_correlates(nsc="900001")["results"]
     compounds = top_correlates(gene="GENEA")["results"]
-    _install_transcript_with_reversed_columns(store, tmp_path)
+    _install_transcript_with_rotated_columns(store, tmp_path)
     assert correlate_drug_gene("900001", "GENEA")["correlations"][0] == one
     assert top_correlates(nsc="900001")["results"] == genes
     assert top_correlates(gene="GENEA")["results"] == compounds
@@ -414,9 +427,11 @@ def test_exome_answers_count_the_lines_that_carry_a_variant(store):
     other = correlate_drug_gene("900001", "GENEA")
     assert "variant_lines" not in other["correlations"][0]
     assert not any("variant_lines" in note for note in other["notes"])
-    # Fakeplatin has no value for the fourth cell line; a variant there does not count towards the lines used.
-    in_fourth_line = correlate_drug_gene("900002", "VARA", dataset="exome_variants")["correlations"][0]
-    assert in_fourth_line["variant_lines"] == 12 - (3 in EXOME_VARIANT_LINES["VARA"])
+    # Fakeplatin has no value for the fourth cell line, where VARD carries one of its three variants. That line is
+    # not used, so it does not count towards the variant lines.
+    assert 3 in EXOME_VARIANT_LINES["VARD"]
+    in_fourth_line = correlate_drug_gene("900002", "VARD", dataset="exome_variants")["correlations"][0]
+    assert (in_fourth_line["variant_lines"], in_fourth_line["n"]) == (2, 59)
 
 
 def test_exome_rankings_need_a_minimum_number_of_variant_lines(store):
@@ -431,6 +446,10 @@ def test_exome_rankings_need_a_minimum_number_of_variant_lines(store):
     by_gene = top_correlates(gene="VARA", dataset="exome_variants")
     assert [r["variant_lines"] for r in by_gene["results"]] == [12] * len(by_gene["results"])
     assert top_correlates(gene="VARB", dataset="exome_variants")["features_tested"] == 0
+    # With Fakeplatin, VARD has two variant lines among the lines used, so it falls below the minimum of 3 and is
+    # skipped, in the ranking of genes for Fakeplatin and in the ranking of compounds for VARD.
+    assert {r["gene"] for r in top_correlates(nsc="900002", dataset="exome_variants")["results"]} == {"VARA"}
+    assert [r["nsc"] for r in top_correlates(gene="VARD", dataset="exome_variants")["results"]] == ["900001"]
     with pytest.raises(ToolError, match="min_variant_lines must be between 1 and 60"):
         top_correlates(nsc="900001", dataset="exome_variants", min_variant_lines=0)
     assert "min_variant_lines" not in top_correlates(nsc="900001")
