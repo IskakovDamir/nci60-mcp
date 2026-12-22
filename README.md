@@ -59,7 +59,7 @@ Cursor: put the same `mcpServers` block as for Claude Desktop into `.cursor/mcp.
 
 ## A first question
 
-The first `uvx` run installs the server and its dependencies. Before the first release, when `uvx` built it from GitHub, that took 58 seconds with an empty uv cache on 2026-12-21 (38 packages), and later runs started in 3.5 to 4.5 seconds. The question below needs two of the eight data sets, and this command fetches them and fills the uv cache before you ask:
+The first `uvx` run installs the server and its dependencies. From PyPI that took 22 seconds with an empty uv cache on 2026-12-22 (38 packages), and a second `uvx nci60-mcp --version` answered in 0.9 seconds. Before the first release, when `uvx` built the package from GitHub, the first run took 58 seconds on 2026-12-21 and later runs started in 3.5 to 4.5 seconds. The question below needs two of the eight data sets, and this command fetches them and fills the uv cache before you ask:
 
 ```bash
 uvx nci60-mcp download drug_activity transcript
