@@ -4,7 +4,7 @@ All notable changes to this project are listed here. Versions follow [semantic v
 
 ## 0.1.0 (2026-12-22)
 
-The first release. The package ships no CellMiner data: it downloads CellMiner's files on the user's machine and never redistributes them. CellMiner's home page names NCI's copyright and reuse policy as the licence of its data set and the two papers to cite for the tool, and the README quotes both together with the facility's disclaimer; the `terms` text in every answer says the same.
+The first release. The package ships no CellMiner data: it downloads CellMiner's files on the user's machine and never redistributes them. CellMiner's home page names NCI's copyright and reuse policy as the licence of its data set and the two papers to cite for the tool, and the README describes both, together with the facility's disclaimer; the `terms` text in every answer says the same.
 
 - Downloads CellMiner's processed NCI-60 data files (version 2.16 at the time of writing) to the user's cache and parses eight data sets: compound activity, transcript microarrays, RNA-seq, exome variants, copy number, methylation, SWATH protein and NCI-ALMANAC combinations.
 - Tools: `search_compounds`, `get_drug_activity`, `get_molecular_profile`, `correlate_drug_gene`, `top_correlates`, `get_almanac_combination`, `list_cell_lines` and `dataset_status`.
