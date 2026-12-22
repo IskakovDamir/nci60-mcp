@@ -2,6 +2,10 @@
 
 All notable changes to this project are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.1.1 (2026-12-22)
+
+This version changes no code: every tool answers as in 0.1.0, and the files already in the cache are used as they are. The README and the records of the reviews in this changelog and in `docs/` were reworded, and the page of the package on PyPI shows the new README.
+
 ## 0.1.0 (2026-12-22)
 
 The first release. The package ships no CellMiner data: it downloads CellMiner's files on the user's machine and never redistributes them. CellMiner's home page names NCI's copyright and reuse policy as the licence of its data set and the two papers to cite for the tool, and the README describes both, together with the facility's disclaimer; the `terms` text in every answer says the same.
