@@ -150,6 +150,7 @@ The `source` block also links the platform paper that CellMiner's file names, fo
 - Many compounds rest on a single experiment. `search_compounds` and the compound labels give the number of experiments that pass quality control.
 - In the copy number data, neighbouring genes in the same segment share a value, so their correlations are identical.
 - The server does not yet check CellMiner for newer files on its own; run `nci60-mcp download --all --force` after a CellMiner release.
+- No human expert has reviewed this work yet.
 
 ## Validation
 
@@ -180,10 +181,6 @@ uvx ruff check . && uvx ruff format --check .
 ```
 
 Downloads and parsed data go to the user cache folder from `platformdirs` (on macOS `~/Library/Caches/nci60-mcp`); set `NCI60_MCP_CACHE_DIR` to use another folder.
-
-## How AI was used
-
-Damir Iskakov used AI for the code and the documentation of this project. He set the question, chose the sources, made the main design decisions and is responsible for the content. No human expert has reviewed this work yet.
 
 ## Licence
 
