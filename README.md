@@ -8,7 +8,7 @@ An MCP server that gives AI agents the NCI-60 cancer cell line panel as publishe
 
 The server downloads CellMiner's processed data files on your machine the first time a tool needs them, parses them once into a local cache and answers from there. Nothing from CellMiner ships with the package. Every answer that is not an error message carries a `source` block with the CellMiner version, file date and download time of each data set used, the references CellMiner asks users to cite, and a caveat on what panel correlations mean.
 
-Status: early development. The package is not on PyPI yet, so the commands below install it from GitHub. For transcript, RNA-seq and exome variant data its correlations match CellMiner's own Pattern comparison tool for every gene compared against three compounds, within the tolerance of 0.005 that was fixed before the first comparison. A gene is compared when both sides list it once; for RNA-seq that is 23,544 of the 23,808 genes in CellMiner's file, because 264 gene names of the file are absent from the tool's output. For methylation 94 % of genes are within that tolerance. For copy number and SWATH protein data the two can differ where a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out. The full table is in [docs/acceptance.md](docs/acceptance.md).
+Status: the package is on [PyPI](https://pypi.org/project/nci60-mcp/) (first release 2026-12-22). The project is young; please report problems as GitHub issues. For transcript, RNA-seq and exome variant data its correlations match CellMiner's own Pattern comparison tool for every gene compared against three compounds, within the tolerance of 0.005 that was fixed before the first comparison. A gene is compared when both sides list it once; for RNA-seq that is 23,544 of the 23,808 genes in CellMiner's file, because 264 gene names of the file are absent from the tool's output. For methylation 94 % of genes are within that tolerance. For copy number and SWATH protein data the two can differ where a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out. The full table is in [docs/acceptance.md](docs/acceptance.md).
 
 ## Why this server
 
@@ -19,7 +19,7 @@ PharmacoDB, which ToolUniverse already covers, includes NCI-60 drug response but
 With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp download --all
+uvx nci60-mcp download --all
 ```
 
 This downloads the eight data sets the server uses into your user cache folder and parses them. For CellMiner 2.16 the ZIP files take 56.5 MB and the parsed data 25.1 MB. The ZIP files stay in the cache, in its `raw` folder, so the cache takes about 82 MB in all; the server reads only the `parsed` folder once a data set is parsed. CellMiner's server is slow: on 2026-12-08 the full download took 8.5 minutes, about 110 KB/s. If you skip this step, a tool that needs a missing data set starts downloading it in the background and asks the agent to try again shortly; set `NCI60_MCP_AUTO_DOWNLOAD=0` to turn that off.
@@ -27,7 +27,7 @@ This downloads the eight data sets the server uses into your user cache folder a
 With pip, in a virtual environment with Python 3.11 or newer:
 
 ```bash
-pip install git+https://github.com/IskakovDamir/nci60-mcp
+pip install nci60-mcp
 nci60-mcp download --all
 nci60-mcp
 ```
@@ -43,7 +43,7 @@ Claude Desktop: add this to `claude_desktop_config.json` (Settings, Developer, E
   "mcpServers": {
     "nci60": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/IskakovDamir/nci60-mcp", "nci60-mcp"]
+      "args": ["nci60-mcp"]
     }
   }
 }
@@ -52,17 +52,17 @@ Claude Desktop: add this to `claude_desktop_config.json` (Settings, Developer, E
 Claude Code:
 
 ```bash
-claude mcp add nci60 -- uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp
+claude mcp add nci60 -- uvx nci60-mcp
 ```
 
 Cursor: put the same `mcpServers` block as for Claude Desktop into `.cursor/mcp.json` in your project, or into `~/.cursor/mcp.json` for all projects.
 
 ## A first question
 
-The first `uvx` run builds the server from GitHub: on 2026-12-21, with an empty uv cache, that took 58 seconds (38 packages), and later runs started in 3.5 to 4.5 seconds. The question below needs two of the eight data sets, and this command fetches them and fills the uv cache before you ask:
+The first `uvx` run installs the server and its dependencies. Before the first release, when `uvx` built it from GitHub, that took 58 seconds with an empty uv cache on 2026-12-21 (38 packages), and later runs started in 3.5 to 4.5 seconds. The question below needs two of the eight data sets, and this command fetches them and fills the uv cache before you ask:
 
 ```bash
-uvx --from git+https://github.com/IskakovDamir/nci60-mcp nci60-mcp download drug_activity transcript
+uvx nci60-mcp download drug_activity transcript
 ```
 
 On 2026-12-21 the download and parsing of the two ZIP files (9.0 MB and 14.9 MB) took 27 seconds in one run and 72 seconds in another a few minutes later, and the first run of this command, which also builds the package, took 96 seconds in all. CellMiner's server is sometimes much slower (see Install). Without this step the first tool call starts downloading the data sets that tool needs in the background, and the server's answer asks the agent to call the tool again shortly, warning that this can take a few minutes.
@@ -134,9 +134,9 @@ On the 15 NCI-60 questions (6 about a compound's activity in a cell line, 4 abou
 
 CellMiner (https://discover.nci.nih.gov/cellminer/) is run by the Genomics and Pharmacology Facility of the Developmental Therapeutics Branch, Center for Cancer Research, National Cancer Institute. The server uses its processed data downloads (https://discover.nci.nih.gov/cellminer/loadDownload.do), CellMiner version 2.16 at the time of writing.
 
-CellMiner states no data licence, and its site disclaimer says that permission to reproduce may be required. This server therefore downloads the files on your machine, uses them there and never redistributes them; the test suite runs on invented data in the same layout. The terms are to be confirmed with the CellMiner team before a release, and this README will record their answer.
+CellMiner's home page (https://discover.nci.nih.gov/cellminer/home.do) describes the data set in schema.org metadata whose licence is NCI's copyright and reuse policy (https://www.cancer.gov/policies/copyright-reuse), which says that text in NCI products is free of copyright when NCI is credited as the source. The disclaimer of the facility's site (https://discover.nci.nih.gov/disclaimer.jsp) says that documents on the server may be protected by copyright and that permission to reproduce may be required. Both pages were read on 2026-12-22. This server therefore downloads the files on your machine, uses them there and never redistributes them, and the test suite runs on invented data in the same layout. Credit the National Cancer Institute and CellMiner as the source of the data.
 
-CellMiner asks users to cite:
+CellMiner's home page names its primary literature references for citing the tool:
 
 - Shankavaram UT, Varma S, Kane D, et al. CellMiner: a relational database and query tool for the NCI-60 cancer cell lines. BMC Genomics. 2009;10:277. doi:10.1186/1471-2164-10-277
 - Reinhold WC, Sunshine M, Liu H, et al. CellMiner: a web-based suite of genomic and pharmacologic tools to explore transcript and drug patterns in the NCI-60 cell line set. Cancer Res. 2012;72(14):3499-3511. doi:10.1158/0008-5472.CAN-12-1370
@@ -187,4 +187,4 @@ This project was built with Claude Code, an AI coding agent made by Anthropic. C
 
 ## Licence
 
-MIT, see `LICENSE`. The data belong to the National Cancer Institute and are subject to CellMiner's terms.
+MIT, see `LICENSE`. The data come from the National Cancer Institute and are subject to the terms described in the section on the data source above.

@@ -37,9 +37,10 @@ CELLMINER_CITATIONS = [
     "doi:10.1158/0008-5472.CAN-12-1370",
 ]
 TERMS = (
-    "CellMiner states no data licence; its site disclaimer says permission to reproduce may be required. This server "
-    "downloads CellMiner's files on your machine, uses them there and never redistributes them. CellMiner asks users "
-    "to cite the two references in `citations`."
+    "CellMiner's data set metadata names NCI's copyright and reuse policy (https://www.cancer.gov/policies/copyright-reuse) "
+    "as its licence, and its site disclaimer says permission to reproduce may be required. This server downloads "
+    "CellMiner's files on your machine, uses them there and never redistributes them. Credit the National Cancer "
+    "Institute and cite the two references in `citations`, which CellMiner names for citing the tool."
 )
 CAVEAT = (
     "NCI-60 data describe 60 cancer cell lines grown in culture. A correlation across these lines is an association "
