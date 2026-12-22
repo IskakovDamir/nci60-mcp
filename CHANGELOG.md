@@ -10,7 +10,7 @@ The first release. The package ships no CellMiner data: it downloads CellMiner's
 - Tools: `search_compounds`, `get_drug_activity`, `get_molecular_profile`, `correlate_drug_gene`, `top_correlates`, `get_almanac_combination`, `list_cell_lines` and `dataset_status`.
 - Correlations with transcript, RNA-seq and exome variant data match CellMiner's own Pattern comparison for every gene compared against three compounds within 0.005, the tolerance fixed for the transcript test before its first comparison (for RNA-seq 23,544 of the 23,808 genes in the file are compared). For methylation 94 % of genes are within it. For copy number and SWATH protein data the results can differ where a value is missing, because CellMiner's web tool counts a missing value as 0 and this server leaves the cell line out; the answers for these two data sets say so. `docs/acceptance.md` holds the table for all six data sets.
 
-Changes after an audit on 2026-12-09 by an AI model (Claude) run as a separate reviewer:
+Changes after an audit on 2026-12-09 by an AI model run as a separate reviewer:
 
 - `get_almanac_combination` returns one record for each row of CellMiner's file that holds the pair, in file order, under `records`. CellMiner lists 113 pairs twice, once for each order of the two compounds, with different scores, and the tool used to return only the first row.
 - The exome value is described as CellMiner's summed variant percentage for the gene, with a link to CellMiner's page on Genetic variant summation. It was described as a probability before.
@@ -29,7 +29,7 @@ Changes after an audit on 2026-12-09 by an AI model (Claude) run as a separate r
 - The key `values_mean` of `get_molecular_profile` is now `value_description`.
 - The package version is 0.1.0 in `pyproject.toml`, `nci60-mcp --version` and `server.json`.
 
-Changes after a second audit on 2026-12-09 by an AI model (Claude) run as a separate reviewer:
+Changes after a second audit on 2026-12-09 by an AI model run as a separate reviewer:
 
 - A download holds an operating-system lock on `download.lock` (flock, or msvcrt.locking on Windows) for its whole length, and the system releases it when the process ends. The lock used to be a file with a process id and a 15-minute idle rule, which let two processes take over a stale lock at once, let a second download push out a live one whose file was old, and kept downloads out for 15 minutes when the file was empty or named an unrelated live process. This change was made on 2026-12-10.
 - Two tool calls served at the same time in one session report the state of the download correctly. One call at a time decides whether to start a download, and the second is told "Still downloading CellMiner data" with the progress; it used to read "Another process is downloading CellMiner data" with this server's own process id. A download that this server's process holds is described as this server's own. A call that arrives while the thread of a failed download is ending starts a new attempt, where it used to report the failed download as still running.

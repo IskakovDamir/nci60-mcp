@@ -44,7 +44,7 @@ Zoppoli et al., PNAS 2012 (PMC3443151), Table 2, reported r = 0.714 (P = 2.2e-10
 
 ## Result (2026-12-08)
 
-The reference was obtained on 2026-12-08: at Damir's request the Pattern comparison form was filled in and submitted from the Claude desktop app's browser with his e-mail address (CellMiner reference 860121730). CellMiner's reply arrived at 07:01:59 UTC with a link to `PatternComparison.zip` (12,224,521 bytes, SHA-256 `4be5220740496992f25217736fd05f69a35abff4b3e82386b9b80f8662199d00`), which holds one workbook per compound. The files are kept unchanged outside the repository. The comparison was run with `scripts/compare_pattern_comparison.py` against the gene transcript (microarray) block of each workbook's "All" sheet, which lists Pearson r to three decimals and p-values to six.
+The reference was obtained on 2026-12-08: at Damir's request the Pattern comparison form was filled in and submitted from a desktop app's built-in browser with his e-mail address (CellMiner reference 860121730). CellMiner's reply arrived at 07:01:59 UTC with a link to `PatternComparison.zip` (12,224,521 bytes, SHA-256 `4be5220740496992f25217736fd05f69a35abff4b3e82386b9b80f8662199d00`), which holds one workbook per compound. The files are kept unchanged outside the repository. The comparison was run with `scripts/compare_pattern_comparison.py` against the gene transcript (microarray) block of each workbook's "All" sheet, which lists Pearson r to three decimals and p-values to six.
 
 All three criteria are met.
 
@@ -69,7 +69,7 @@ Because of the version difference, one more comparison was made that was not in 
 
 ## All data set blocks (added 2026-12-09)
 
-The acceptance test above covers the gene transcript block of CellMiner's output. An audit on 2026-12-09 by an AI model (Claude) run as a separate reviewer compared every other block of the same three workbooks, and `scripts/compare_pattern_comparison.py` now does the same for the six molecular data sets the server has and for the compound activity block. The criteria fixed on 2026-12-08 name transcript data only, so this section reports what was found and attaches no pass or fail to the other data sets. The tolerance is the same 0.005.
+The acceptance test above covers the gene transcript block of CellMiner's output. An audit on 2026-12-09 by an AI model run as a separate reviewer compared every other block of the same three workbooks, and `scripts/compare_pattern_comparison.py` now does the same for the six molecular data sets the server has and for the compound activity block. The criteria fixed on 2026-12-08 name transcript data only, so this section reports what was found and attaches no pass or fail to the other data sets. The tolerance is the same 0.005.
 
 A gene is compared when it has exactly one row on each side. That leaves out the genes that CellMiner lists more than once (UBE3A in methylation, 10 genes in copy number, 4 in SWATH) and the names found on one side only, which reflect the two database versions: 8 gene names in transcript, 264 in RNA-seq and 746 in copy number appear in CellMiner's 2.14.1 output and are absent from the 2.16 files, and 264 gene names in RNA-seq and 603 in copy number appear in the 2.16 files and are absent from the 2.14.1 output. RNA-seq therefore compares 23,544 of the 23,808 genes in the 2.16 file, and copy number 22,609 of its 23,222 gene names. These counts were added on 2026-12-21 and come from the same files.
 

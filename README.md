@@ -183,7 +183,7 @@ Downloads and parsed data go to the user cache folder from `platformdirs` (on ma
 
 ## How AI was used
 
-Damir Iskakov used Claude Code, an AI coding agent made by Anthropic, for the code and the documentation of this project. He set the question, chose the sources, made the main design decisions and is responsible for the content. No human expert has reviewed this work yet.
+Damir Iskakov used AI for the code and the documentation of this project. He set the question, chose the sources, made the main design decisions and is responsible for the content. No human expert has reviewed this work yet.
 
 ## Licence
 
